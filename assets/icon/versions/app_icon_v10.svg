@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- ELE toolkit app icon, variant 10: light chip behind a large white rocket, the rocket cleared by a gap -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A1E36"/>
+      <stop offset="1" stop-color="#10121F"/>
+    </linearGradient>
+    <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/><g transform="translate(512 500) scale(1.18)" fill="#000" stroke="#000" stroke-width="68" stroke-linejoin="round"><path d="M-24 176 L-54 176 C-60 238 -84 288 -114 320 L-24 320 Z"/><path d="M24 176 L54 176 C60 238 84 288 114 320 L24 320 Z"/><path d="M-50 320 C-56 160 -58 0 -54 -150 C-49 -255 -28 -322 0 -360 C28 -322 49 -255 54 -150 C58 0 56 160 50 320 Z"/></g></mask>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <g mask="url(#m)"><g fill="#D4D4D4"><rect x="382.0" y="280.0" width="44.0" height="136.0" rx="22.0"/><rect x="382.0" y="704.0" width="44.0" height="136.0" rx="22.0"/><rect x="232.0" y="430.0" width="136.0" height="44.0" rx="22.0"/><rect x="656.0" y="430.0" width="136.0" height="44.0" rx="22.0"/><rect x="490.0" y="280.0" width="44.0" height="136.0" rx="22.0"/><rect x="490.0" y="704.0" width="44.0" height="136.0" rx="22.0"/><rect x="232.0" y="538.0" width="136.0" height="44.0" rx="22.0"/><rect x="656.0" y="538.0" width="136.0" height="44.0" rx="22.0"/><rect x="598.0" y="280.0" width="44.0" height="136.0" rx="22.0"/><rect x="598.0" y="704.0" width="44.0" height="136.0" rx="22.0"/><rect x="232.0" y="646.0" width="136.0" height="44.0" rx="22.0"/><rect x="656.0" y="646.0" width="136.0" height="44.0" rx="22.0"/></g><rect x="312.0" y="360.0" width="400" height="400" rx="56.00000000000001" fill="#D4D4D4"/></g>
+  <g transform="translate(512 500) scale(1.18)"><path d="M-24 176 L-54 176 C-60 238 -84 288 -114 320 L-24 320 Z" fill="#FFFFFF"/><path d="M24 176 L54 176 C60 238 84 288 114 320 L24 320 Z" fill="#FFFFFF"/><path d="M-50 320 C-56 160 -58 0 -54 -150 C-49 -255 -28 -322 0 -360 C28 -322 49 -255 54 -150 C58 0 56 160 50 320 Z" fill="#FFFFFF"/></g>
+</svg>
