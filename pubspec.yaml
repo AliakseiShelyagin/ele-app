@@ -103,8 +103,9 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# App icon (plan 9): `dart run flutter_launcher_icons` regenerates all platform icons from
-# assets/icon/app_icon.png (rendered from app_icon.svg). Linux uses assets/icon/app_icon_256.png.
+# App icon: run `python tool/icons.py`, not flutter_launcher_icons alone. It renders assets/icon/*.svg,
+# runs flutter_launcher_icons with this section (all sizes from app_icon.png), then replaces the icons of
+# at most 64 px with app_icon_small.svg and rebuilds the Windows .ico. Linux uses assets/icon/app_icon_256.png.
 flutter_launcher_icons:
   image_path: "assets/icon/app_icon.png"
   android: true
