@@ -4,8 +4,9 @@
 #   .\build.ps1 run -d chrome        flutter run in Chrome
 #   .\build.ps1 run -d windows       native Windows app (needs Developer Mode + VS C++ workload)
 #   .\build.ps1 web | apk | windows  release build + copy into the release folder
-#   .\build.ps1 --release [apk,windows,linux] [--version X.Y.Z]
-#                                    a release (version bump, builds, commit "v<version>" in ..\release);
+#   .\build.ps1 --release [apk,windows,linux] [--version X.Y.Z] [--allow-dirty]
+#                                    a release (version bump, builds into ..\release, commit + tag v<version>
+#                                    in the main repo);
 #                                    runs build.sh with the bash of Git for Windows, see build.sh
 # Release names: ele-app-v<version>.apk, ele-app-v<version>-windows-x64.zip, ele-app-v<version>-web.zip
 # (version from pubspec.yaml). Linux builds need WSL with Flutter (build.sh --release does that).
