@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_state.dart';
+import '../../core/config.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/tag_input.dart';
@@ -197,6 +198,7 @@ class ComponentDetails extends StatelessWidget {
                       onTap: (i) => _openDoc(context, 'purchase', c.purchases[i].documentId),
                     ),
             ),
+            section('Assigned tags', _AssignedTags(c)),
           ],
           section('Specifications', _ParamTable(c)),
           if (c.aliases.isNotEmpty)
@@ -301,4 +303,50 @@ class AddToIndexButton extends StatelessWidget {
       icon: SvgIcon('add', color: Theme.of(context).colorScheme.onPrimary),
     ),
   );
+}
+
+/// Tags assigned to a component by hand (component index / component window), per kind.
+class _AssignedTags extends StatefulWidget {
+  const _AssignedTags(this.c);
+
+  final ComponentFull c;
+
+  @override
+  State<_AssignedTags> createState() => _AssignedTagsState();
+}
+
+class _AssignedTagsState extends State<_AssignedTags> {
+  late Map<String, List<String>> _tags = widget.c.assignedTags;
+
+  @override
+  void didUpdateWidget(covariant _AssignedTags old) {
+    super.didUpdateWidget(old);
+    if (old.c != widget.c) _tags = widget.c.assignedTags;
+  }
+
+  Future<void> _set(String kind, List<String> names) async {
+    final before = _tags;
+    setState(() => _tags = {..._tags, kind: names});
+    try {
+      final c = await context.read<AppState>().api.setComponentTags(widget.c.card.id, {kind: names});
+      if (mounted) setState(() => _tags = c.assignedTags);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _tags = before);
+      showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kinds = AppConfig.instance.get<List<dynamic>>('components.tag_kinds', const ['project', 'pcb']);
+    return Column(
+      children: [
+        for (final k in kinds.map((e) => e.toString())) ...[
+          TagInput(kind: k, values: _tags[k] ?? const [], onChanged: (v) => _set(k, v)),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
 }

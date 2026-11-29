@@ -297,6 +297,11 @@ class Api {
   Future<ComponentFull> component(int id) async =>
       ComponentFull.fromJson(await call('GET', '/api/components/$id') as Map<String, dynamic>);
 
+  /// Replaces the hand-assigned tags of the given kinds; returns the updated component.
+  Future<ComponentFull> setComponentTags(int id, Map<String, List<String>> tags) async => ComponentFull.fromJson(
+    await call('PUT', '/api/components/$id/tags', body: {'tags': tags}) as Map<String, dynamic>,
+  );
+
   Future<void> reindex(int id) => call('POST', '/api/components/$id/reindex');
 
   /// Manual addition to the component index. Returns (id, created).
@@ -352,7 +357,7 @@ class Api {
     await call('POST', '/api/components/search', body: {'queries': queries}) as Map<String, dynamic>,
   );
 
-  Future<List<String>> decode(Uint8List jpeg, {bool cropPortrait = false}) async {
+  Future<DecodeResult> decode(Uint8List jpeg, {bool cropPortrait = false}) async {
     final r = await multipart(
       '/api/scanner/decode',
       fields: {'crop_portrait': cropPortrait ? 'true' : 'false'},
@@ -360,7 +365,7 @@ class Api {
       filename: 'frame.jpg',
       bytes: jpeg,
     );
-    return ((r as Map)['candidates'] as List).map((e) => e.toString()).toList();
+    return DecodeResult.fromJson(Map<String, dynamic>.from(r as Map));
   }
 
   // ---- super user ------------------------------------------------------------------------

@@ -21,11 +21,17 @@ class EleApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final mode = context.select<AppState, ThemeMode>((s) => s.themeMode);
     return MaterialApp(
-      title: AppConfig.instance.get('app_title', 'ele toolkit'),
+      title: AppConfig.instance.get('app_title', 'ELE toolkit'),
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(Brightness.light),
       darkTheme: AppTheme.build(Brightness.dark),
       themeMode: mode,
+      // Android draws the app edge to edge: keep every page clear of the system navigation bar
+      // ("apps, home, back") and the side insets; the strip behind the bar gets the bar colour.
+      builder: (context, child) => ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: SafeArea(top: false, child: child ?? const SizedBox.shrink()),
+      ),
       home: const HomePage(),
     );
   }

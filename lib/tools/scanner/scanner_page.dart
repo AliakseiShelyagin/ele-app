@@ -25,7 +25,7 @@ class ScannerPage extends StatefulWidget {
   State<ScannerPage> createState() => _ScannerPageState();
 }
 
-class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
+class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver, TickerProviderStateMixin {
   final cfg = AppConfig.instance;
   _Mode? _mode;
   CameraController? _cam;
@@ -36,22 +36,37 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   Timer? _idle;
   String _status = '';
 
-  // result window
+  // result window. Everything the scan found is one list (plan 10): one entry shows its details,
+  // more show the list. On a phone the camera keeps scanning while the window is only partly open.
   bool _showResult = false;
-  ComponentFull? _component;
-  String? _badge;
+  List<Found> _found = [];
+  int? _selected;
   List<SearchHit> _choices = [];
   bool _resultLoading = false;
   final _sheet = DraggableScrollableController();
+  bool _fullOpen = true;
+  bool _sheetMax = false; // the sheet is maximized: scanning is paused
+  bool _wide = false;
+  int _session = 0; // a new result window; async results of an older one are dropped
+  final Set<String> _seen = {}; // codes a result was already shown for (no re-lookups of the same label)
 
   // live lookup (plan 8): scanned codes that are not in the index become previews whose
   // details are filled in on the server in the background; "+" adds one to the index
-  List<ComponentFull> _live = [];
-  int? _liveSelected;
   bool _liveTried = false;
-  int _liveSession = 0;
   Timer? _poll;
   bool _polling = false;
+
+  // detection feedback on the camera view: highlighted code areas + a white glow around the frame
+  late final AnimationController _boxFx = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: cfg.get<int>('scanner.highlight_ms', 900)),
+  );
+  late final AnimationController _glowFx = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: cfg.get<int>('scanner.glow_ms', 700)),
+  );
+  List<List<Offset>> _boxes = [];
+  double _frameAspect = 3 / 4;
 
   // text search
   final _text = TextEditingController();
@@ -68,7 +83,8 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_mode == null) {
-      _mode = isWide(context) ? _Mode.drop : _Mode.camera;
+      _wide = isWide(context);
+      _mode = _wide ? _Mode.drop : _Mode.camera;
       if (_mode == _Mode.camera) WidgetsBinding.instance.addPostFrameCallback((_) => _startCamera());
     }
   }
@@ -80,6 +96,8 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     _idle?.cancel();
     _debounce?.cancel();
     _poll?.cancel();
+    _boxFx.dispose();
+    _glowFx.dispose();
     _cam?.dispose();
     _sheet.dispose();
     super.dispose();
@@ -94,6 +112,12 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       _startCamera();
     }
   }
+
+  /// Phone camera mode: a partly open result window does not stop the scanning.
+  bool get _scanBehindResult => !_wide && _mode == _Mode.camera;
+
+  /// The camera scans while a result window is open (partly): new components are collected.
+  bool get _collecting => _showResult && _scanBehindResult && !_sheetMax;
 
   // ---- camera ------------------------------------------------------------------------
   ResolutionPreset get _preset => ResolutionPreset.values.firstWhere(
@@ -114,7 +138,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
         return;
       }
       setState(() => _cam = ctrl);
-      if (!_showResult) _runLoop();
+      if (!_showResult || _collecting) _runLoop(keep: _showResult);
     } on CameraException catch (e) {
       if (mounted) setState(() => _camError = e.description ?? e.code);
     } catch (e) {
@@ -130,22 +154,36 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     await c?.dispose();
   }
 
-  Future<void> _runLoop() async {
+  /// [keep]: continue a scan behind an open result window (queue and found components stay).
+  Future<void> _runLoop({bool keep = false}) async {
     if (_loop) return;
     _loop = true;
-    _queue.clear();
-    _lastHits = [];
+    if (!keep) {
+      _queue.clear();
+      _lastHits = [];
+    }
     final api = context.read<AppState>().api;
     final interval = Duration(milliseconds: cfg.get<int>('scanner.frame_interval_ms', 350));
     final crop = !isWide(context) && cfg.get<bool>('scanner.crop_portrait', true);
-    setState(() => _status = 'Point the camera at a component label');
+    setState(
+      () => _status = keep ? 'Still scanning - maximize the window to stop' : 'Point the camera at a component label',
+    );
     while (_loop && mounted && _cam != null) {
       final started = DateTime.now();
       try {
         final shot = await _cam!.takePicture();
         final bytes = await shot.readAsBytes();
         if (!_loop || !mounted) break;
-        await _onCandidates(await api.decode(bytes, cropPortrait: crop));
+        final res = await api.decode(bytes, cropPortrait: crop);
+        if (!_loop || !mounted) break;
+        if (res.boxes.isNotEmpty) {
+          setState(() {
+            _boxes = res.boxes;
+            _frameAspect = res.frameAspect;
+          });
+          _boxFx.forward(from: 0);
+        }
+        await _onCandidates(res.candidates);
       } catch (e) {
         if (mounted) setState(() => _status = e.toString());
         await Future<void>.delayed(const Duration(seconds: 1));
@@ -156,26 +194,43 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     _loop = false;
   }
 
+  /// The sheet was dragged: maximized pauses the scanning, partly open continues it.
+  void _onSheetExtent(double extent) {
+    final max = extent >= cfg.get<double>('scanner.sheet_max_fraction', 0.97);
+    if (max == _sheetMax) return;
+    _sheetMax = max;
+    if (max) {
+      _loop = false;
+      _idle?.cancel();
+    } else if (_showResult && _scanBehindResult && _cam != null) {
+      _runLoop(keep: true);
+    }
+  }
+
   // ---- scan queue -> search --------------------------------------------------------------
   Future<void> _onCandidates(List<String> candidates, {bool single = false}) async {
-    final added = _queue.addAll(candidates);
+    final fresh = candidates.where((c) => !_seen.contains(c.trim().toUpperCase()));
+    final added = _queue.addAll(fresh);
     if (added == 0 && !single) return;
+    if (added > 0 && _mode == _Mode.camera) _glowFx.forward(from: 0); // "new code read" feedback
     _idle?.cancel();
     _idle = Timer(Duration(milliseconds: cfg.get<int>('scanner.propose_after_idle_ms', 2500)), () {
-      if (_loop && !_queue.isEmpty && !_showResult) _proposeBest();
+      if (_loop && !_queue.isEmpty && (!_showResult || _collecting)) _proposeBest();
     });
-    final res = await context.read<AppState>().api.search(_queue.items);
-    if (!mounted || (_showResult && !single)) return;
+    final codes = [..._queue.items];
+    final session = _session;
+    final res = await context.read<AppState>().api.search(codes);
+    if (!mounted || session != _session || _resultLoading || (_showResult && !_collecting && !single)) return;
     if (res.exact != null) {
-      _showComponent(res.exact!, null, fullOpen: true);
+      _present([Found(res.exact!)], codes, fullOpen: true); // exact in the index: open fully
       return;
     }
     _lastHits = res.hits;
     if (res.exactIds.length > 1) {
-      _showChoices(res.hits.where((h) => res.exactIds.contains(h.component.id)).toList());
+      _showChoices(res.hits.where((h) => res.exactIds.contains(h.component.id)).toList(), codes);
       return;
     }
-    setState(() => _status = 'Reading label... ${_queue.items.length}/${_queue.max} codes');
+    if (!_showResult) setState(() => _status = 'Reading label... ${_queue.items.length}/${_queue.max} codes');
     if (_queue.isFull || single) _proposeBest();
   }
 
@@ -193,8 +248,13 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   }
 
   void _proposeSimilar() {
+    final codes = [..._queue.items];
     final p = propose(_lastHits);
     if (p == null) {
+      if (_collecting) {
+        _consume(codes); // nothing for this label: do not look it up again while it stays in view
+        return;
+      }
       setState(() => _status = _queue.isEmpty ? '' : 'No matching component for: ${_queue.items.join(', ')}');
       if (_queue.isFull) {
         _queue.clear(); // start over instead of stalling
@@ -203,45 +263,52 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       return;
     }
     if (p.isMultiple) {
-      _showChoices(p.choices);
+      _showChoices(p.choices, codes);
     } else {
-      _openHit(p.best!, badge: 'similar', fullOpen: false);
+      _openHit(p.best!, badge: 'similar', fullOpen: false, codes: codes);
     }
+  }
+
+  /// A result was shown for these codes: they leave the queue and are not looked up again
+  /// (the label usually stays in view while the window is partly open).
+  void _consume(List<String> codes) {
+    _seen.addAll(codes.map((c) => c.trim().toUpperCase()));
+    _queue.removeAll(codes);
+    _liveTried = false;
   }
 
   // ---- live lookup -------------------------------------------------------------------------
   Future<void> _liveLookup() async {
     _liveTried = true;
     _idle?.cancel();
-    setState(() => _status = 'Not in the index - checking the codes...');
+    if (!_showResult) setState(() => _status = 'Not in the index - checking the codes...');
+    final codes = [..._queue.items];
+    final session = _session;
     var found = <ComponentFull>[];
     try {
-      found = await context.read<AppState>().api.lookup([..._queue.items]);
+      found = await context.read<AppState>().api.lookup(codes);
     } catch (e) {
       if (mounted) setState(() => _status = e.toString());
     }
-    if (!mounted || _showResult) return;
+    if (!mounted || session != _session || (_showResult && !_collecting)) return;
+    if (_resultLoading) {
+      _liveTried = false; // a chosen component is loading: try again with the next codes
+      return;
+    }
     if (found.isEmpty) {
       _proposeSimilar();
       return;
     }
     if (found.length == 1 && found.first.card.inIndex) {
-      _openComponentId(found.first.card.id, badge: 'similar', fullOpen: true);
+      _openComponentId(found.first.card.id, badge: 'similar', fullOpen: !_showResult, codes: codes);
       return;
     }
-    _loop = false;
-    setState(() {
-      _live = found;
-      _liveSelected = found.length == 1 ? 0 : null; // only one: open the component itself
-      _liveSession++;
-      _component = null;
-      _choices = [];
-      _showResult = true;
-      _resultLoading = false;
-      _fullOpen = found.length == 1;
-      _status = '';
-    });
-    _poll?.cancel();
+    // not in the index (previews) or several: the window opens partly, the camera keeps scanning
+    _present([for (final c in found) Found(c)], codes, fullOpen: false);
+  }
+
+  void _startPoll() {
+    if (_poll?.isActive ?? false) return;
     _poll = Timer.periodic(Duration(milliseconds: cfg.get<int>('scanner.preview_poll_ms', 1000)), (_) => _pollLive());
   }
 
@@ -249,21 +316,21 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   Future<void> _pollLive() async {
     if (_polling) return;
     final pending = [
-      for (var i = 0; i < _live.length; i++)
-        if (_live[i].card.isPreview && _live[i].card.isIndexing) i,
+      for (final f in _found)
+        if (f.full != null && f.card.isPreview && f.card.isIndexing) f,
     ];
     if (pending.isEmpty) {
       _poll?.cancel();
       return;
     }
     _polling = true;
-    final session = _liveSession;
+    final session = _session;
     try {
       final api = context.read<AppState>().api;
-      for (final i in pending) {
-        final fresh = await api.lookupPreview(_live[i].card.previewId);
-        if (!mounted || session != _liveSession || i >= _live.length) return;
-        if (_live[i].card.isPreview) setState(() => _live[i] = fresh); // not if "+" was pressed meanwhile
+      for (final f in pending) {
+        final fresh = await api.lookupPreview(f.card.previewId);
+        if (!mounted || session != _session) return;
+        if (f.card.isPreview) setState(() => f.set(fresh)); // not if "+" was pressed meanwhile
       }
     } catch (_) {
       _poll?.cancel(); // expired or offline: keep what we have
@@ -272,14 +339,13 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _addLive(int i) async {
-    final c = _live[i];
-    final session = _liveSession;
+  Future<void> _addLive(Found f) async {
+    final session = _session;
     try {
       final api = context.read<AppState>().api;
-      final real = await api.component(await api.lookupAdd(c.card.previewId));
-      if (!mounted || session != _liveSession) return;
-      setState(() => _live[i] = real);
+      final real = await api.component(await api.lookupAdd(f.card.previewId));
+      if (!mounted || session != _session) return;
+      setState(() => f.set(real));
       showInfo(context, '${real.card.partNumber} added to the index');
     } catch (e) {
       if (mounted) showError(context, e);
@@ -287,56 +353,103 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   }
 
   // ---- result window ---------------------------------------------------------------------
-  void _showComponent(ComponentFull c, String? badge, {required bool fullOpen}) {
-    _loop = false;
+  /// Shows what was found for [codes]. While the window is partly open and the camera still scans,
+  /// new components are added and the window switches to the list of everything found.
+  /// [replace]: the user chose this result (from a list): it replaces what is shown.
+  void _present(List<Found> items, List<String> codes, {required bool fullOpen, bool replace = false}) {
+    if (items.isEmpty) return;
     _idle?.cancel();
-    _poll?.cancel();
+    _consume(codes);
+    if (_collecting && !replace) {
+      if (_choices.isNotEmpty) {
+        // the ambiguous matches of the first label stay in the list as well
+        _found = [for (final h in _choices) Found.card(h.component, badge: 'similar')];
+        _choices = [];
+      }
+      if (mergeFound(_found, items) == 0) return;
+      setState(() => _selected = _found.length == 1 ? 0 : null);
+      _startPoll();
+      return;
+    }
+    if (fullOpen || !_scanBehindResult) _loop = false;
+    if (!_showResult) _session++;
     setState(() {
-      _live = [];
-      _liveSelected = null;
-      _component = c;
-      _badge = badge;
+      _found = [...items];
+      _selected = items.length == 1 ? 0 : null;
       _choices = [];
       _showResult = true;
       _resultLoading = false;
+      _fullOpen = fullOpen;
+      _sheetMax = fullOpen;
+      if (!fullOpen && _scanBehindResult) _status = 'Still scanning - maximize the window to stop';
     });
-    if (_sheet.isAttached) {
-      _sheet.animateTo(
-        fullOpen ? 1.0 : cfg.get<double>('scanner.sheet_peek_fraction', 0.35),
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
-    }
-    _fullOpen = fullOpen;
+    _animateSheet(fullOpen);
+    _startPoll();
   }
 
-  bool _fullOpen = true;
+  void _showComponent(ComponentFull c, String? badge, {required bool fullOpen}) =>
+      _present([Found(c, badge: badge)], const [], fullOpen: fullOpen);
 
-  void _showChoices(List<SearchHit> hits) {
-    _loop = false;
+  void _animateSheet(bool full) {
+    if (!_sheet.isAttached) return; // a new sheet starts at its initial size
+    _sheet.animateTo(
+      full ? 1.0 : cfg.get<double>('scanner.sheet_peek_fraction', 0.35),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _showChoices(List<SearchHit> hits, List<String> codes) {
+    if (_collecting) {
+      _present([for (final h in hits) Found.card(h.component, badge: 'similar')], codes, fullOpen: false);
+      return;
+    }
     _idle?.cancel();
+    _consume(codes);
+    if (!_scanBehindResult) _loop = false;
+    if (!_showResult) _session++;
     setState(() {
-      _component = null;
-      _live = [];
-      _liveSelected = null;
+      _found = [];
+      _selected = null;
       _choices = hits;
       _showResult = true;
       _fullOpen = false;
+      _sheetMax = false;
+      if (_scanBehindResult) _status = 'Still scanning - maximize the window to stop';
     });
+    _animateSheet(false);
   }
 
-  Future<void> _openHit(SearchHit h, {String? badge, bool fullOpen = true}) =>
-      _openComponentId(h.component.id, badge: badge ?? (h.score >= 95 ? null : 'similar'), fullOpen: fullOpen);
+  Future<void> _openHit(SearchHit h, {String? badge, bool fullOpen = true, List<String> codes = const []}) =>
+      _openComponentId(
+        h.component.id,
+        badge: badge ?? (h.score >= 95 ? null : 'similar'),
+        fullOpen: fullOpen,
+        codes: codes,
+      );
 
-  Future<void> _openComponentId(int id, {String? badge, bool fullOpen = true}) async {
-    _loop = false;
-    setState(() {
-      _showResult = true;
-      _resultLoading = true;
-    });
+  Future<void> _openComponentId(int id, {String? badge, bool fullOpen = true, List<String> codes = const []}) async {
+    final collect = _collecting && codes.isNotEmpty; // found by the scan behind the window: no loading view
+    if (!collect) {
+      if (fullOpen || !_scanBehindResult) _loop = false;
+      if (!_showResult) _session++;
+      setState(() {
+        _showResult = true;
+        _resultLoading = true;
+      });
+    }
+    final session = _session;
     try {
       final c = await context.read<AppState>().api.component(id);
-      if (mounted) _showComponent(c, badge, fullOpen: fullOpen);
+      if (mounted && session == _session) {
+        if (!collect) _resultLoading = false;
+        _present(
+          [Found(c, badge: badge)],
+          codes,
+          fullOpen: fullOpen,
+          replace: !collect,
+        );
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _resultLoading = false);
@@ -345,21 +458,45 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     }
   }
 
+  /// A card in the list of found components: load its details if needed and show them.
+  Future<void> _selectFound(int i) async {
+    final f = _found[i];
+    if (f.full == null) {
+      final session = _session;
+      try {
+        final c = await context.read<AppState>().api.component(f.card.id);
+        if (!mounted || session != _session) return;
+        f.set(c);
+      } catch (e) {
+        if (mounted) showError(context, e);
+        return;
+      }
+    }
+    setState(() => _selected = i);
+  }
+
   void _closeResult() {
     if (!_showResult) return;
     _poll?.cancel();
     setState(() {
       _showResult = false;
-      _component = null;
+      _found = [];
+      _selected = null;
       _choices = [];
-      _live = [];
-      _liveSelected = null;
       _liveTried = false;
-      _liveSession++;
+      _session++;
+      _sheetMax = false;
+      _seen.clear();
       _queue.clear();
       _lastHits = [];
     });
-    if (_mode == _Mode.camera && _cam != null) _runLoop();
+    if (_mode == _Mode.camera && _cam != null) {
+      if (_loop) {
+        setState(() => _status = 'Point the camera at a component label');
+      } else {
+        _runLoop();
+      }
+    }
   }
 
   // ---- modes -------------------------------------------------------------------------------
@@ -395,7 +532,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   Future<void> _decodeFile(PickedFile f) async {
     setState(() => _status = 'Decoding ${f.name}...');
     try {
-      final cands = await context.read<AppState>().api.decode(f.bytes);
+      final cands = (await context.read<AppState>().api.decode(f.bytes)).candidates;
       _queue.clear();
       _liveTried = false;
       if (cands.isEmpty) {
@@ -413,6 +550,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final wide = isWide(context);
+    _wide = wide;
     return Scaffold(appBar: appBar(context, 'Component scanner'), body: wide ? _wideLayout() : _mobileLayout());
   }
 
@@ -448,11 +586,31 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
         child: SizedBox(width: previewSize.width, height: previewSize.height, child: CameraPreview(c)),
       ),
     );
+    final withFx = Stack(
+      fit: StackFit.expand,
+      children: [
+        preview,
+        IgnorePointer(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_boxFx, _glowFx]),
+            builder: (context, _) => CustomPaint(
+              painter: ScanFxPainter(
+                boxes: _boxes,
+                frameAspect: _frameAspect,
+                boxT: _boxFx.isAnimating ? _boxFx.value : 1,
+                glowT: _glowFx.isAnimating ? _glowFx.value : 1,
+                accent: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
     return portrait
         ? Center(
-            child: AspectRatio(aspectRatio: 3 / 4, child: preview),
+            child: AspectRatio(aspectRatio: 3 / 4, child: withFx),
           )
-        : preview;
+        : withFx;
   }
 
   Widget _statusLine() => _status.isEmpty
@@ -534,25 +692,34 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
         if (_showResult)
           NotificationListener<DraggableScrollableNotification>(
             onNotification: (n) {
-              if (n.extent <= minSize + 0.01) _closeResult();
+              if (n.extent <= minSize + 0.01) {
+                _closeResult();
+              } else {
+                _onSheetExtent(n.extent);
+              }
               return false;
             },
-            child: DraggableScrollableSheet(
-              key: ValueKey<Object>(
-                _component?.card.id ?? (_live.isNotEmpty ? 'live-$_liveSession-$_liveSelected' : -_choices.length),
-              ),
-              controller: _sheet,
-              initialChildSize: _fullOpen ? 1.0 : peek,
-              minChildSize: minSize,
-              maxChildSize: 1.0,
-              snap: true,
-              snapSizes: [peek],
-              builder: (ctx, scroll) => Material(
-                elevation: 3,
-                color: Theme.of(ctx).colorScheme.surfaceContainerLow,
-                shape: Theme.of(ctx).bottomSheetTheme.shape,
-                clipBehavior: Clip.antiAlias,
-                child: _resultContent(scroll, sheet: true),
+            child: TweenAnimationBuilder<double>(
+              // a new result slides up quickly from the bottom edge
+              key: ValueKey<int>(_session),
+              tween: Tween(begin: 1, end: 0),
+              duration: Duration(milliseconds: cfg.get<int>('scanner.sheet_slide_ms', 240)),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, child) => FractionalTranslation(translation: Offset(0, v), child: child),
+              child: DraggableScrollableSheet(
+                controller: _sheet,
+                initialChildSize: _fullOpen ? 1.0 : peek,
+                minChildSize: minSize,
+                maxChildSize: 1.0,
+                snap: true,
+                snapSizes: [peek],
+                builder: (ctx, scroll) => Material(
+                  elevation: 3,
+                  color: Theme.of(ctx).colorScheme.surfaceContainerLow,
+                  shape: Theme.of(ctx).bottomSheetTheme.shape,
+                  clipBehavior: Clip.antiAlias,
+                  child: _resultContent(scroll, sheet: true),
+                ),
               ),
             ),
           ),
@@ -602,22 +769,19 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
         ],
       );
     }
-    if (_live.isNotEmpty) {
-      final sel = _liveSelected;
-      if (sel != null && sel < _live.length) {
-        final c = _live[sel];
+    if (_found.isNotEmpty) {
+      final sel = _selected;
+      if (sel != null && sel < _found.length && _found[sel].full != null) {
+        final f = _found[sel];
         return ComponentDetails(
-          c,
+          f.full!,
           controller: scroll,
-          badge: c.card.isPreview ? 'not in index' : null,
-          header: _sheetHandle(
-            sheet: sheet,
-            onBack: _live.length > 1 ? () => setState(() => _liveSelected = null) : null,
-          ),
-          onAdd: c.card.isPreview ? () => _addLive(sel) : null,
+          badge: f.card.isPreview ? 'not in index' : f.badge,
+          header: _sheetHandle(sheet: sheet, onBack: _found.length > 1 ? () => setState(() => _selected = null) : null),
+          onAdd: f.card.isPreview ? () => _addLive(f) : null,
         );
       }
-      return _liveList(scroll, sheet: sheet);
+      return _foundList(scroll, sheet: sheet);
     }
     if (_choices.isNotEmpty) {
       return _hitList(
@@ -638,21 +802,13 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
         ),
       );
     }
-    if (_component != null) {
-      return ComponentDetails(
-        _component!,
-        controller: scroll,
-        badge: _badge,
-        header: _sheetHandle(sheet: sheet),
-      );
-    }
     return const MessageView('Scan a label, drop an image or search by text', icon: 'scanner');
   }
 
-  /// Components found by the live lookup ("+" adds a preview), then similar ones from the index.
-  Widget _liveList(ScrollController? scroll, {required bool sheet}) {
+  /// Everything the scan found ("+" adds a preview to the index), then similar ones from the index.
+  Widget _foundList(ScrollController? scroll, {required bool sheet}) {
     final title = Theme.of(context).textTheme.titleSmall;
-    final similar = _lastHits.where((h) => !_live.any((l) => l.card.id == h.component.id)).toList();
+    final similar = _lastHits.where((h) => !_found.any((f) => f.sameAs(h.component))).toList();
     Widget card(ComponentCard c, {String? badge, Widget? trailing, required VoidCallback onTap}) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: ShadowCard(
@@ -675,12 +831,12 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('Found by the scan', style: title),
         ),
-        for (var i = 0; i < _live.length; i++)
+        for (var i = 0; i < _found.length; i++)
           card(
-            _live[i].card,
-            badge: _live[i].card.isPreview ? 'not in index' : 'in index',
-            trailing: _live[i].card.isPreview ? AddToIndexButton(onPressed: () => _addLive(i)) : null,
-            onTap: () => setState(() => _liveSelected = i),
+            _found[i].card,
+            badge: _found[i].card.isPreview ? 'not in index' : (_found[i].badge ?? 'in index'),
+            trailing: _found[i].card.isPreview ? AddToIndexButton(onPressed: () => _addLive(_found[i])) : null,
+            onTap: () => _selectFound(i),
           ),
         if (similar.isNotEmpty) ...[
           Padding(
@@ -776,4 +932,78 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       ],
     );
   }
+}
+
+/// Detection feedback on the camera preview: the code areas found in the last frame (fading out)
+/// and a white gradient glow around the frame when a new code was read. [boxes] are normalised to
+/// the decoded frame, which is mapped onto the preview like BoxFit.cover.
+class ScanFxPainter extends CustomPainter {
+  ScanFxPainter({
+    required this.boxes,
+    required this.frameAspect,
+    required this.boxT,
+    required this.glowT,
+    required this.accent,
+  });
+
+  final List<List<Offset>> boxes;
+  final double frameAspect;
+  final double boxT; // 0 = just detected, 1 = gone
+  final double glowT;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (boxT < 1 && boxes.isNotEmpty) {
+      final a = Curves.easeIn.transform(1 - boxT);
+      final s = (size.width / frameAspect) > size.height ? size.width / frameAspect : size.height; // cover
+      final w = s * frameAspect;
+      final origin = Offset((size.width - w) / 2, (size.height - s) / 2);
+      for (final box in boxes) {
+        final path = Path()..addPolygon([for (final p in box) origin + Offset(p.dx * w, p.dy * s)], true);
+        canvas.drawPath(path, Paint()..color = Colors.white.withValues(alpha: 0.28 * a));
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..strokeJoin = StrokeJoin.round
+            ..color = accent.withValues(alpha: a),
+        );
+      }
+    }
+    if (glowT < 1) {
+      final a = 1 - Curves.easeOut.transform(glowT);
+      final rect = (Offset.zero & size).deflate(3);
+      final rr = RRect.fromRectAndRadius(rect, const Radius.circular(14));
+      Shader gradient(double alpha) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: alpha),
+          Colors.white.withValues(alpha: alpha * 0.15),
+          Colors.white.withValues(alpha: alpha),
+        ],
+      ).createShader(rect);
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 14
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10)
+          ..shader = gradient(0.6 * a),
+      );
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..shader = gradient(a),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(ScanFxPainter old) =>
+      old.boxT != boxT || old.glowT != glowT || old.boxes != boxes || old.frameAspect != frameAspect;
 }

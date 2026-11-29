@@ -46,4 +46,33 @@ void main() {
     expect(p.isMultiple, isFalse);
     expect(p.best!.component.id, 2);
   });
+
+  test('queue: codes a result was found with leave the queue', () {
+    final q = ScanQueue(5)..addAll(['AAA111', 'BBB222', 'CCC333']);
+    q.removeAll(['bbb222', 'AAA111']);
+    expect(q.items, ['CCC333']);
+  });
+
+  ComponentCard card(int id, String pn, {String preview = ''}) => ComponentCard(
+    id: id,
+    partNumber: pn,
+    manufacturer: '',
+    partTypes: const [],
+    summary: '',
+    status: '',
+    hasImage: false,
+    previewId: preview,
+    inIndex: preview.isEmpty,
+  );
+
+  test('found components: merged by index id or part number (plan 10)', () {
+    final list = [Found.card(card(1, 'LM358DR'))];
+    expect(mergeFound(list, [Found.card(card(1, 'LM358DR'))]), 0); // the same label read again
+    expect(mergeFound(list, [Found.card(card(0, 'lm358dr', preview: 'p1'))]), 0); // its preview
+    expect(mergeFound(list, [Found.card(card(0, 'NE555P', preview: 'p2')), Found.card(card(7, 'BC547'))]), 2);
+    expect(list.map((f) => f.card.partNumber), ['LM358DR', 'NE555P', 'BC547']);
+    // a preview added to the index meanwhile is still the same component
+    expect(list[1].sameAs(card(9, 'NE555P')), isTrue);
+    expect(list[1].sameAs(card(0, '')), isFalse);
+  });
 }

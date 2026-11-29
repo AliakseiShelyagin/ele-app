@@ -1,6 +1,8 @@
 /// Plain data classes for the server's JSON.
 library;
 
+import 'dart:ui' show Offset;
+
 String _s(dynamic v) => v == null ? '' : v.toString();
 
 class Tag {
@@ -212,6 +214,14 @@ class PurchaseUsage {
   final String quantity;
 }
 
+Map<String, List<String>> _tagsByKind(dynamic tags) {
+  final out = <String, List<String>>{};
+  for (final t in (tags as List?) ?? const []) {
+    out.putIfAbsent(_s((t as Map)['kind']), () => []).add(_s(t['name']));
+  }
+  return out;
+}
+
 class ComponentFull {
   ComponentFull({
     required this.card,
@@ -223,6 +233,7 @@ class ComponentFull {
     required this.projects,
     required this.pcbs,
     required this.purchases,
+    this.assignedTags = const {},
   });
 
   factory ComponentFull.fromJson(Map<String, dynamic> j) {
@@ -244,6 +255,7 @@ class ComponentFull {
             ),
           )
           .toList(),
+      assignedTags: _tagsByKind(j['tags']),
       purchases: ((usage['purchases'] as List?) ?? [])
           .map(
             (p) => PurchaseUsage(
@@ -267,6 +279,7 @@ class ComponentFull {
   final List<String> projects;
   final List<PcbUsage> pcbs;
   final List<PurchaseUsage> purchases;
+  final Map<String, List<String>> assignedTags; // tags assigned by hand (kind -> names)
 }
 
 class SearchHit {
@@ -368,4 +381,24 @@ class ParametricResult {
   final int count;
   final bool consistent;
   final List<ComponentCard> items;
+}
+
+// ---- scanner ------------------------------------------------------------------------------
+/// One frame decoded on the server: the useful strings, and where the codes are in the frame
+/// (corner points normalised to 0..1) so they can be highlighted on the camera preview.
+class DecodeResult {
+  DecodeResult(this.candidates, this.boxes, this.frameAspect);
+
+  factory DecodeResult.fromJson(Map<String, dynamic> j) {
+    final size = ((j['size'] as List?) ?? const [1, 1]).map((v) => (v as num).toDouble()).toList();
+    return DecodeResult(((j['candidates'] as List?) ?? []).map(_s).toList(), [
+      for (final c in (j['codes'] as List?) ?? [])
+        if ((c as Map)['points'] is List)
+          [for (final p in c['points'] as List) Offset(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())],
+    ], size.length == 2 && size[1] > 0 ? size[0] / size[1] : 1);
+  }
+
+  final List<String> candidates;
+  final List<List<Offset>> boxes; // 4 corners per code, normalised
+  final double frameAspect; // width / height of the decoded frame
 }

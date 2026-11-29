@@ -1,5 +1,5 @@
 {
-  "app_title": "ele toolkit",
+  "app_title": "ELE toolkit",
   "default_server_url": "http://127.0.0.1:8420",
   "request_timeout_s": 30,
   "upload_timeout_s": 180,
@@ -64,9 +64,13 @@
     "search_debounce_ms": 250,
     "sheet_peek_fraction": 0.35,
     "sheet_min_fraction": 0.12,
+    "sheet_max_fraction": 0.97,
     "live_lookup": true,
     "found_min_score": 90,
-    "preview_poll_ms": 1000
+    "preview_poll_ms": 1000,
+    "highlight_ms": 900,
+    "glow_ms": 700,
+    "sheet_slide_ms": 240
   },
   "browser": {
     "tile_max_width": 260,
@@ -76,5 +80,11 @@
   "parametric": {
     "debounce_ms": 200,
     "list_max_height": 220
+  },
+  "components": {
+    "tag_kinds": [
+      "project",
+      "pcb"
+    ]
   }
 }

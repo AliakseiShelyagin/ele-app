@@ -28,7 +28,48 @@ class ScanQueue {
     return added;
   }
 
+  /// Removes the given strings (case-insensitive), e.g. the codes a result was found with.
+  void removeAll(Iterable<String> values) {
+    final drop = {for (final v in values) v.trim().toUpperCase()};
+    _items.removeWhere((x) => drop.contains(x.toUpperCase()));
+  }
+
   void clear() => _items.clear();
+}
+
+/// One component found by a scan (plan 10): from the index, a live-lookup preview, or only a card
+/// (a similar / ambiguous hit whose details are loaded when it is opened).
+class Found {
+  Found(ComponentFull c, {this.badge}) : full = c, card = c.card;
+  Found.card(this.card, {this.badge});
+
+  ComponentFull? full;
+  ComponentCard card;
+  final String? badge;
+
+  void set(ComponentFull c) {
+    full = c;
+    card = c.card;
+  }
+
+  /// The same component: the same index id, or the same part number (a preview, or a preview that
+  /// was added to the index meanwhile).
+  bool sameAs(ComponentCard other) {
+    if (card.id > 0 && card.id == other.id) return true;
+    final a = card.partNumber.trim().toUpperCase();
+    return a.isNotEmpty && a == other.partNumber.trim().toUpperCase();
+  }
+}
+
+/// Appends the entries of [add] that are not in [list] yet; returns how many were new.
+int mergeFound(List<Found> list, Iterable<Found> add) {
+  var n = 0;
+  for (final f in add) {
+    if (list.any((x) => x.sameAs(f.card))) continue;
+    list.add(f);
+    n++;
+  }
+  return n;
 }
 
 /// What to show when no exact match was found.
