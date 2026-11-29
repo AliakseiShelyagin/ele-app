@@ -1,8 +1,8 @@
 {
   "app_title": "ELE toolkit",
   "_comment": "default_server_url / default_client_key are public placeholders, used only when the build has no app/.env (ELE_SERVER_URL, ELE_CLIENT_KEY)",
-  "default_server_url": "127.0.0.1:8420",
-  "default_client_key": "12345",
+  "default_server_url": "https://femboi.tail414daa.ts.net",
+  "default_client_key": "example12345",
   "request_timeout_s": 30,
   "upload_timeout_s": 180,
   "ping_interval_s": 30,
