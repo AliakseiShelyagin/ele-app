@@ -4,9 +4,10 @@ import 'package:flutter/services.dart' show rootBundle;
 
 /// Non-secret app configuration from assets/config.json.
 ///
-/// Credentials are NOT here: the server URL and client key are compiled in with
+/// The real server URL and client key are compiled in from app/.env with
 /// `--dart-define=ELE_SERVER_URL=... --dart-define=ELE_CLIENT_KEY=...` (see build.sh)
-/// and can be overridden in Settings.
+/// and can be overridden in Settings. config.json only has public placeholders
+/// (default_server_url, default_client_key) for a build without .env.
 class AppConfig {
   AppConfig(this._data);
 
@@ -40,6 +41,8 @@ class AppConfig {
 
   String get defaultServerUrl =>
       buildServerUrl.isNotEmpty ? buildServerUrl : get('default_server_url', 'http://127.0.0.1:8420');
+
+  String get defaultClientKey => buildClientKey.isNotEmpty ? buildClientKey : get('default_client_key', '');
 
   List<List<String>> get homeLayout {
     final raw = get<List<dynamic>>('home_layout', const []);

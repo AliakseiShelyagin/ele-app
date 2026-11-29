@@ -10,7 +10,7 @@ import '../documents/doc_browser_page.dart';
 import '../documents/doc_view_page.dart';
 
 /// Header used by component cards, the scanner sheet and the index viewer:
-/// icon/photo, part name, "type + basic info" line.
+/// type icon, part name, "type + basic info" line.
 class ComponentHeader extends StatelessWidget {
   const ComponentHeader(this.card, {super.key, this.badge, this.dense = false, this.trailing});
 
@@ -21,7 +21,6 @@ class ComponentHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final api = context.read<AppState>().api;
     final scheme = Theme.of(context).colorScheme;
     final size = dense ? 44.0 : 60.0;
     final sub = card.summary.isNotEmpty
@@ -36,15 +35,7 @@ class ComponentHeader extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(10)),
           clipBehavior: Clip.antiAlias,
-          child: card.hasImage
-              ? Image.network(
-                  api.authedUrl('/api/components/${card.id}/image'),
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Center(child: SvgIcon('comp_${card.icon}', color: scheme.primary)),
-                )
-              : Center(
-                  child: SvgIcon('comp_${card.icon}', size: size * 0.6, color: scheme.primary),
-                ),
+          child: Center(child: SvgIcon('comp_${card.icon}', size: size * 0.6, color: scheme.primary)),
         ),
         const SizedBox(width: 12),
         Expanded(

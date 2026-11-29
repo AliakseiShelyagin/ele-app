@@ -5,6 +5,7 @@ import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/labels.dart';
+import '../../widgets/scroll_shadows.dart';
 import '../../widgets/tag_input.dart';
 import '../components/component_page.dart';
 import 'doc_download.dart';
@@ -321,8 +322,7 @@ class _DocViewPageState extends State<DocViewPage> {
     final highlight = scheme.primaryContainer;
     return ShadowCard(
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      child: HScrollShadows(
         child: DataTable(
           headingRowHeight: 40,
           dataRowMinHeight: 36,

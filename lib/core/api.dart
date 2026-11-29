@@ -40,9 +40,6 @@ class Api {
     return Uri.parse('$base$path').replace(queryParameters: (query == null || query.isEmpty) ? null : query);
   }
 
-  /// URL usable by Image.network (token as query parameter).
-  String authedUrl(String path) => uri(path, {'token': _token ?? ''}).toString();
-
   bool get hasToken => _token != null;
 
   void reset({String? newBaseUrl, String? newKey}) {

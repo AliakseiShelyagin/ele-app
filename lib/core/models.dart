@@ -158,7 +158,6 @@ class ComponentCard {
     required this.partTypes,
     required this.summary,
     required this.status,
-    required this.hasImage,
     this.icon = 'unknown',
     this.previewId = '',
     this.inIndex = true,
@@ -172,7 +171,6 @@ class ComponentCard {
     partTypes: ((j['part_types'] as List?) ?? []).map(_s).toList(),
     summary: _s(j['summary']),
     status: _s(j['status']),
-    hasImage: j['has_image'] == true,
     icon: _s(j['icon']).isEmpty ? 'unknown' : _s(j['icon']),
     previewId: _s(j['preview_id']),
     inIndex: j['in_index'] != false,
@@ -185,7 +183,6 @@ class ComponentCard {
   final List<String> partTypes;
   final String summary;
   final String status;
-  final bool hasImage;
   final String icon; // type icon: assets/icons/comp_<icon>.svg
   // live scanner lookup: a preview that is not (yet) in the index has id 0 and a previewId
   final String previewId;

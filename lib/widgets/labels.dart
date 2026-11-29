@@ -5,15 +5,10 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import 'common.dart';
 
-/// Colour of a tag kind (project / pcb / version / purchase) from config.
-Color tagColor(String kind) {
-  final hex = AppConfig.instance.get<Map<String, dynamic>>('theme.tag_colors', const {})[kind];
-  return hex is String ? hexColor(hex) : const Color(0xFF607D8B);
-}
-
-/// Stable colour per person name: the same name always gets the same colour.
-Color personColor(String name) {
-  final palette = AppConfig.instance.get<List<dynamic>>('theme.person_colors', const ['#1E88E5']);
+/// Stable colour for a name from a config palette: the same name always gets the same colour.
+Color _paletteColor(String key, String name) {
+  final palette = AppConfig.instance.get<List<dynamic>>(key, const ['#1E88E5']);
+  if (palette.isEmpty) return const Color(0xFF607D8B);
   var h = 0x811c9dc5; // FNV-1a, stable across platforms and runs
   for (final unit in name.trim().toLowerCase().codeUnits) {
     h = ((h ^ unit) * 0x01000193) & 0xFFFFFFFF;
@@ -21,25 +16,42 @@ Color personColor(String name) {
   return hexColor(palette[h % palette.length].toString());
 }
 
-/// Tinted, fully rounded tag label. Optional delete cross, tap and trailing link icon.
+/// Colour of one tag, by its name (theme.tag_palette): tags of the same kind are told apart.
+/// The palette is small, so two tags may share a colour.
+Color tagColor(String name) => _paletteColor('theme.tag_palette', name);
+
+/// Stable colour per person name.
+Color personColor(String name) => _paletteColor('theme.person_colors', name);
+
+/// Tinted, fully rounded tag label, coloured by the tag name. Optional delete cross, tap,
+/// trailing link icon, and a selected state (filled, with a check mark) for filters.
 class TagLabel extends StatelessWidget {
-  const TagLabel(this.text, {super.key, required this.kind, this.onTap, this.onDelete, this.link = false});
+  const TagLabel(
+    this.text, {
+    super.key,
+    required this.kind,
+    this.onTap,
+    this.onDelete,
+    this.link = false,
+    this.selected = false,
+  });
 
   final String text;
-  final String kind;
+  final String kind; // project / pcb / purchase: what the tag is (the colour comes from the name)
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
   final bool link;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final base = tagColor(kind);
-    final fg = Color.lerp(base, dark ? Colors.white : Colors.black, 0.3)!;
+    final base = tagColor(text);
+    final fg = selected ? Colors.white : Color.lerp(base, dark ? Colors.white : Colors.black, 0.3)!;
     final radius = AppConfig.instance.get<double>('theme.chip_radius', 20);
     return Material(
-      color: base.withValues(alpha: dark ? 0.24 : 0.13),
-      shape: StadiumBorder(side: BorderSide(color: base.withValues(alpha: 0.45))),
+      color: selected ? base.withValues(alpha: 0.9) : base.withValues(alpha: dark ? 0.24 : 0.13),
+      shape: StadiumBorder(side: BorderSide(color: selected ? base : base.withValues(alpha: 0.45))),
       child: InkWell(
         customBorder: const StadiumBorder(),
         borderRadius: BorderRadius.circular(radius),
@@ -49,6 +61,7 @@ class TagLabel extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (selected) ...[SvgIcon('check', size: 13, color: fg), const SizedBox(width: 4)],
               Text(
                 text,
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: fg),

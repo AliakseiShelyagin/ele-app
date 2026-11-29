@@ -44,7 +44,7 @@ class HomePage extends StatelessWidget {
 typedef _BarItem = (String icon, String label, WidgetBuilder page);
 
 const List<_BarItem> _barItems = [
-  ('component_db', 'Component viewer', _componentPage),
+  ('component_db', 'Component index', _componentPage),
   ('flag', 'Tag editor', _tagPage),
   ('settings', 'Settings', _settingsPage),
 ];
@@ -71,31 +71,48 @@ class _ToolCards extends StatelessWidget {
         .map((row) => row.where((id) => tools.containsKey(id) && (enabled == null || enabled.contains(id))).toList())
         .where((row) => row.isNotEmpty)
         .toList();
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) const SizedBox(height: 16),
-                Expanded(
-                  flex: i == 0 ? 3 : 2,
-                  child: Row(
-                    children: [
-                      for (var j = 0; j < rows[i].length; j++) ...[
-                        if (j > 0) const SizedBox(width: 16),
-                        Expanded(child: _ToolCard(tools[rows[i][j]]!, large: rows[i].length == 1)),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ],
+    // The rows share the screen height (first row 3 parts, the others 2) while they fit;
+    // with more tools each row keeps a minimum height and the page scrolls.
+    const gap = 16.0;
+    final minRow = AppConfig.instance.get<double>('home_min_row_height_px', 150);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final flex = [for (var i = 0; i < rows.length; i++) i == 0 ? 3.0 : 2.0];
+        final flexSum = flex.fold<double>(0, (a, b) => a + b);
+        final free = box.maxHeight - 2 * gap - gap * (rows.length - 1);
+        double height(int i) {
+          final min = rows[i].length == 1 ? minRow * 1.3 : minRow;
+          return box.maxHeight.isFinite ? (free * flex[i] / flexSum).clamp(min, double.infinity) : min;
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(gap),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: Column(
+                children: [
+                  for (var i = 0; i < rows.length; i++) ...[
+                    if (i > 0) const SizedBox(height: gap),
+                    SizedBox(
+                      height: height(i),
+                      child: Row(
+                        children: [
+                          for (var j = 0; j < rows[i].length; j++) ...[
+                            if (j > 0) const SizedBox(width: gap),
+                            Expanded(child: _ToolCard(tools[rows[i][j]]!, large: rows[i].length == 1)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -218,7 +235,7 @@ class SideInfoBar extends StatelessWidget {
   }
 }
 
-/// Bottom bar (phones): component viewer | tag editor | settings, plus the connection state.
+/// Bottom bar (phones): component index | tag editor | settings, plus the connection state.
 class InfoBar extends StatelessWidget {
   const InfoBar({super.key});
 

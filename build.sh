@@ -20,7 +20,7 @@ ENV_FILE="${ENV_FILE:-.env}"
 val() { [ -f "$ENV_FILE" ] && grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' | tr -d '\r' || true; }
 KEY="${ELE_CLIENT_KEY:-$(val ELE_CLIENT_KEY)}"
 URL="${ELE_SERVER_URL:-$(val ELE_SERVER_URL)}"
-[ -n "$KEY" ] || echo "warning: ELE_CLIENT_KEY not set - enter it in the app's Settings" >&2
+[ -n "$KEY" ] || echo "warning: ELE_CLIENT_KEY not set - the placeholder from assets/config.json is used; enter the real key in the app's Settings" >&2
 DEFINES=(--dart-define=ELE_CLIENT_KEY="$KEY" --dart-define=ELE_SERVER_URL="$URL")
 FLUTTER="${FLUTTER:-$(command -v flutter || echo /c/src/flutter/bin/flutter)}"
 RELEASE_DIR="${RELEASE_DIR:-../release}"

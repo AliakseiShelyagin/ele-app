@@ -54,7 +54,7 @@ function Get-EnvValue([string]$name) {
 
 $key = if ($env:ELE_CLIENT_KEY) { $env:ELE_CLIENT_KEY } else { Get-EnvValue "ELE_CLIENT_KEY" }
 $url = if ($env:ELE_SERVER_URL) { $env:ELE_SERVER_URL } else { Get-EnvValue "ELE_SERVER_URL" }
-if (-not $key) { Write-Warning "ELE_CLIENT_KEY not set - enter it in the app's Settings" }
+if (-not $key) { Write-Warning "ELE_CLIENT_KEY not set - the placeholder from assets/config.json is used; enter the real key in the app's Settings" }
 
 $flutter = if ($env:FLUTTER) { $env:FLUTTER }
            elseif (Get-Command flutter -ErrorAction SilentlyContinue) { "flutter" }

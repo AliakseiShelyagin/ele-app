@@ -36,7 +36,7 @@ class AppState extends ChangeNotifier {
     }
     final api = Api(
       baseUrl: prefs.getString('server_url') ?? AppConfig.instance.defaultServerUrl,
-      clientKey: prefs.getString('client_key') ?? AppConfig.buildClientKey,
+      clientKey: prefs.getString('client_key') ?? AppConfig.instance.defaultClientKey,
       clientId: clientId,
     );
     final state = AppState._(prefs, api);
@@ -67,7 +67,7 @@ class AppState extends ChangeNotifier {
     }
     api.reset(
       newBaseUrl: url.trim(),
-      newKey: clientKey == null ? null : (clientKey.isEmpty ? AppConfig.buildClientKey : clientKey),
+      newKey: clientKey == null ? null : (clientKey.isEmpty ? AppConfig.instance.defaultClientKey : clientKey),
     );
     superuser = false;
     await connect();

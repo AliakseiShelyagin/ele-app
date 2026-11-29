@@ -10,7 +10,6 @@ SearchHit hit(int id, double score, [String query = '']) => SearchHit(
     partTypes: const [],
     summary: '',
     status: '',
-    hasImage: false,
   ),
   score,
   '',
@@ -60,7 +59,6 @@ void main() {
     partTypes: const [],
     summary: '',
     status: '',
-    hasImage: false,
     previewId: preview,
     inIndex: preview.isEmpty,
   );

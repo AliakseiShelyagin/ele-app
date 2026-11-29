@@ -7,6 +7,7 @@ import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/labels.dart';
+import '../../widgets/scroll_shadows.dart';
 import '../../widgets/tag_input.dart';
 import 'doc_download.dart';
 import 'doc_upload_page.dart';
@@ -28,7 +29,7 @@ Future<DocTypeInfo> docTypeInfo(BuildContext context, String typeId) {
 const _sorts = {'date': 'Upload date', 'name': 'Name', 'project': 'Project', 'pcb': 'PCB'};
 
 /// List of one document database (BOMs, purchase lists...): newest version per document,
-/// search, dropdown filter by project / PCB, sort, download of the original file.
+/// search, filter bar by project / PCB (one scrollable tag row per kind), sort, download of the original file.
 class DocBrowserPage extends StatefulWidget {
   const DocBrowserPage({super.key, required this.typeId, required this.title, required this.icon});
 
@@ -45,6 +46,7 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
   List<DocSummary>? _docs;
   Object? _error;
   bool _searching = false;
+  bool _filtering = false;
   final _search = TextEditingController();
   Timer? _debounce;
   String _sort = 'date';
@@ -117,46 +119,108 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
     _load();
   }
 
-  Widget _filterMenu() {
+  Widget _filterButton() {
     final count = _filter.values.fold<int>(0, (n, s) => n + s.length);
-    return MenuAnchor(
-      onOpen: _loadFilterTags,
-      menuChildren: [
-        for (final k in _filterKinds) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-            child: Text(tagKindLabels[k]!, style: Theme.of(context).textTheme.labelLarge),
-          ),
-          if ((_filterTags[k] ?? const []).isEmpty)
-            const Padding(padding: EdgeInsets.fromLTRB(14, 4, 14, 8), child: Text('No tags yet')),
-          for (final t in _filterTags[k] ?? const <Tag>[])
-            CheckboxMenuButton(
-              closeOnActivate: false,
-              value: _filter[k]!.contains(t.id),
-              onChanged: (v) {
-                setState(() => v == true ? _filter[k]!.add(t.id) : _filter[k]!.remove(t.id));
-                _load();
-              },
-              child: TagLabel(t.name, kind: k),
-            ),
-        ],
-        const Divider(),
-        MenuItemButton(
-          leadingIcon: const SvgIcon('close', size: 16),
-          onPressed: count == 0
-              ? null
-              : () {
-                  setState(() => _filter.forEach((_, v) => v.clear()));
-                  _load();
-                },
-          child: const Text('Clear filter'),
-        ),
-      ],
-      builder: (context, controller, _) => IconButton(
-        tooltip: 'Filter',
-        onPressed: _type == null ? null : () => controller.isOpen ? controller.close() : controller.open(),
-        icon: Badge(isLabelVisible: count > 0, label: Text('$count'), child: const SvgIcon('filter')),
+    return IconButton(
+      tooltip: _filtering ? 'Hide filter' : 'Filter',
+      isSelected: _filtering,
+      onPressed: _type == null
+          ? null
+          : () {
+              setState(() => _filtering = !_filtering);
+              if (_filtering) _loadFilterTags();
+            },
+      icon: Badge(isLabelVisible: count > 0, label: Text('$count'), child: const SvgIcon('filter')),
+    );
+  }
+
+  /// Filter bar above the search field: per tag kind one horizontally scrollable row of
+  /// tags (tap to select) with its own clear button.
+  Widget _filterBar() {
+    return ShadowCard(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(children: [for (final k in _filterKinds) _filterRow(k)]),
       ),
+    );
+  }
+
+  Widget _filterRow(String kind) {
+    final scheme = Theme.of(context).colorScheme;
+    final tags = _filterTags[kind];
+    final selected = _filter[kind]!;
+    final label = tagKindLabels[kind] ?? kind;
+    return SizedBox(
+      height: 44,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 76,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+            ),
+          ),
+          Expanded(
+            child: tags == null
+                ? const Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                : tags.isEmpty
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('No tags yet', style: TextStyle(color: scheme.onSurfaceVariant)),
+                  )
+                : HScrollShadows(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    child: Row(
+                      children: [
+                        for (final t in tags)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: TagLabel(
+                              t.name,
+                              kind: kind,
+                              selected: selected.contains(t.id),
+                              onTap: () {
+                                setState(() => selected.contains(t.id) ? selected.remove(t.id) : selected.add(t.id));
+                                _load();
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+          IconButton(
+            tooltip: 'Clear the $label filter',
+            icon: const SvgIcon('close', size: 18),
+            onPressed: selected.isEmpty
+                ? null
+                : () {
+                    setState(selected.clear);
+                    _load();
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _searchField() {
+    return TextField(
+      controller: _search,
+      autofocus: true,
+      decoration: const InputDecoration(
+        hintText: 'Search by name or PCB',
+        prefixIcon: Padding(padding: EdgeInsets.all(10), child: SvgIcon('search', size: 18)),
+      ),
+      onChanged: (_) {
+        _debounce?.cancel();
+        _debounce = Timer(const Duration(milliseconds: 300), _load);
+      },
+      onSubmitted: (_) => _load(),
     );
   }
 
@@ -166,23 +230,6 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
       appBar: appBar(
         context,
         widget.title,
-        titleWidget: _searching
-            ? TextField(
-                controller: _search,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Search by name or PCB',
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  filled: false,
-                ),
-                onChanged: (_) {
-                  _debounce?.cancel();
-                  _debounce = Timer(const Duration(milliseconds: 300), _load);
-                },
-                onSubmitted: (_) => _load(),
-              )
-            : null,
         actions: [
           IconButton(
             tooltip: 'Search',
@@ -195,7 +242,7 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
               }
             },
           ),
-          _filterMenu(),
+          _filterButton(),
           PopupMenuButton<String>(
             tooltip: 'Sort',
             icon: const SvgIcon('sort'),
@@ -220,7 +267,28 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
           const SizedBox(width: 4),
         ],
       ),
-      body: _body(),
+      body: Column(
+        children: [
+          if (_filtering || _searching)
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  child: Column(
+                    children: [
+                      if (_filtering && _filterKinds.isNotEmpty) _filterBar(),
+                      if (_filtering && _filterKinds.isNotEmpty && _searching) const SizedBox(height: 10),
+                      if (_searching) _searchField(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(child: _body()),
+        ],
+      ),
     );
   }
 
