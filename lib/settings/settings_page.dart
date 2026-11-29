@@ -24,7 +24,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final state = context.read<AppState>();
     await state.setServer(url: _url.text, clientKey: _key.text.isEmpty ? null : _key.text);
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() {
+      _busy = false;
+      _url.text = state.serverUrl; // shows the completed URL (https:// / http:// added)
+    });
     showInfo(
       context,
       state.connection == ConnectionStateX.online ? 'Connected' : 'Not connected: ${state.connectionError}',
@@ -93,7 +96,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _url,
-                  decoration: const InputDecoration(labelText: 'Server URL'),
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Server URL',
+                    helperText: 'A domain is enough (https:// is added); an IP or host:port gets http://',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(

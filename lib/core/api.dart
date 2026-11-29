@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'config.dart';
 import 'models.dart';
+import 'server_url.dart';
 
 class ApiException implements Exception {
   ApiException(this.status, this.message);
@@ -21,8 +22,10 @@ class ApiException implements Exception {
 /// HTTP client for the ele-toolkit server. The client always initiates; the server
 /// never calls back. Authentication: HMAC challenge-response handshake -> bearer token.
 class Api {
-  Api({required this.baseUrl, required this.clientKey, required this.clientId});
+  Api({required String baseUrl, required this.clientKey, required this.clientId})
+    : baseUrl = normalizeServerUrl(baseUrl);
 
+  /// Always with a scheme: a bare domain gets https://, a local address / port http:// (see server_url.dart).
   String baseUrl;
   String clientKey;
   final String clientId;
@@ -43,7 +46,7 @@ class Api {
   bool get hasToken => _token != null;
 
   void reset({String? newBaseUrl, String? newKey}) {
-    if (newBaseUrl != null) baseUrl = newBaseUrl;
+    if (newBaseUrl != null) baseUrl = normalizeServerUrl(newBaseUrl);
     if (newKey != null) clientKey = newKey;
     _token = null;
   }

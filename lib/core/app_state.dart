@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'config.dart';
+import 'server_url.dart';
 
 enum ConnectionStateX { unknown, connecting, online, offline }
 
@@ -56,7 +57,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setServer({required String url, String? clientKey}) async {
-    await _prefs.setString('server_url', url.trim());
+    await _prefs.setString('server_url', normalizeServerUrl(url));
     if (clientKey != null) {
       if (clientKey.isEmpty) {
         await _prefs.remove('client_key');
