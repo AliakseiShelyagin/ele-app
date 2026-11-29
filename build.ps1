@@ -1,5 +1,5 @@
 # Windows (PowerShell) version of build.sh: builds/runs the app with the server URL and
-# client key from ..\.env compiled in (as --dart-define, never stored in config files).
+# client key from .env (this folder) compiled in (as --dart-define, never stored in config files).
 #   .\build.ps1 run -d chrome        flutter run in Chrome
 #   .\build.ps1 run -d windows       native Windows app (needs Developer Mode + VS C++ workload)
 #   .\build.ps1 web | apk | windows  release build
@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
-$envFile = if ($env:ENV_FILE) { $env:ENV_FILE } else { Join-Path $PSScriptRoot "..\.env" }
+$envFile = if ($env:ENV_FILE) { $env:ENV_FILE } else { Join-Path $PSScriptRoot ".env" }
 function Get-EnvValue([string]$name) {
     if (Test-Path $envFile) {
         $line = Get-Content $envFile | Where-Object { $_ -match "^$name=" } | Select-Object -Last 1

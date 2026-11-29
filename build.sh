@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build the app with the server URL and client key from ../.env compiled in.
+# Build the app with the server URL and client key from .env (this folder) compiled in.
 #   ./build.sh web | apk | ios | windows | linux | macos   [extra flutter args]
 #   ./build.sh run [device]                                 (flutter run with the same defines)
 # The values are passed as --dart-define and never stored in config files.
 set -euo pipefail
 cd "$(dirname "$0")"
-ENV_FILE="${ENV_FILE:-../.env}"
+ENV_FILE="${ENV_FILE:-.env}"
 val() { [ -f "$ENV_FILE" ] && grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
 KEY="${ELE_CLIENT_KEY:-$(val ELE_CLIENT_KEY)}"
 URL="${ELE_SERVER_URL:-$(val ELE_SERVER_URL)}"
