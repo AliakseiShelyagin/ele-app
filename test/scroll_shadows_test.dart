@@ -7,13 +7,13 @@ Widget _wrap(double contentWidth) => MaterialApp(
     child: SizedBox(
       width: 200,
       height: 50,
-      child: HScrollShadows(child: SizedBox(width: contentWidth, height: 50)),
+      child: ScrollShadows(child: SizedBox(width: contentWidth, height: 50)),
     ),
   ),
 );
 
 int _shadows(WidgetTester t) =>
-    find.descendant(of: find.byType(HScrollShadows), matching: find.byType(Positioned)).evaluate().length;
+    find.descendant(of: find.byType(ScrollShadows), matching: find.byType(Positioned)).evaluate().length;
 
 void main() {
   testWidgets('no shadow when the content fits', (t) async {

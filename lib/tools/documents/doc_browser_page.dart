@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_state.dart';
+import '../../core/config.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/labels.dart';
@@ -26,10 +27,16 @@ Future<DocTypeInfo> docTypeInfo(BuildContext context, String typeId) {
   });
 }
 
-const _sorts = {'date': 'Upload date', 'name': 'Name', 'project': 'Project', 'pcb': 'PCB'};
+const _sorts = {
+  'date': 'Upload date',
+  'document_date': 'Document date',
+  'name': 'Name',
+  'project': 'Project',
+  'pcb': 'PCB',
+};
 
 /// List of one document database (BOMs, purchase lists...): newest version per document,
-/// search, filter bar by project / PCB (one scrollable tag row per kind), sort, download of the original file.
+/// search, filter panel by project / PCB (side by side, a scrollable tag list each), sort, download of the original file.
 class DocBrowserPage extends StatefulWidget {
   const DocBrowserPage({super.key, required this.typeId, required this.title, required this.icon});
 
@@ -53,6 +60,13 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
   String _order = 'desc';
   final Map<String, Set<int>> _filter = {'project': {}, 'pcb': {}};
   final Map<String, List<Tag>> _filterTags = {};
+
+  /// Project / PCB sorting only where the type has those tags; document date only where it has that field.
+  bool _sortAvailable(String key) => switch (key) {
+    'project' || 'pcb' => _type?.tagKinds.contains(key) ?? true,
+    'document_date' => _type?.metaFields.any((m) => m.key == 'document_date') ?? false,
+    _ => true,
+  };
 
   List<String> get _filterKinds => (_type?.tagKinds ?? const []).where((k) => k == 'project' || k == 'pcb').toList();
 
@@ -134,77 +148,103 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
     );
   }
 
-  /// Filter bar above the search field: per tag kind one horizontally scrollable row of
-  /// tags (tap to select) with its own clear button.
+  /// Filter panel above the search field: the tag kinds (Project, PCB) side by side, each a
+  /// header with its clear button and a vertical, scrollable list of tags, one per line.
   Widget _filterBar() {
+    final kinds = _filterKinds;
     return ShadowCard(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(children: [for (final k in _filterKinds) _filterRow(k)]),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < kinds.length; i++) ...[
+                if (i > 0) VerticalDivider(width: 9, color: Theme.of(context).colorScheme.outlineVariant),
+                Expanded(child: _filterColumn(kinds[i])),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _filterRow(String kind) {
+  Widget _filterColumn(String kind) {
     final scheme = Theme.of(context).colorScheme;
     final tags = _filterTags[kind];
     final selected = _filter[kind]!;
     final label = tagKindLabels[kind] ?? kind;
-    return SizedBox(
-      height: 44,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 76,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 14),
+    final maxHeight = AppConfig.instance.get<double>('browser.filter_list_height', 168);
+    void toggle(Tag t) {
+      setState(() => selected.contains(t.id) ? selected.remove(t.id) : selected.add(t.id));
+      _load();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 10),
               child: Text(label, style: Theme.of(context).textTheme.labelLarge),
             ),
-          ),
-          Expanded(
-            child: tags == null
-                ? const Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                  )
-                : tags.isEmpty
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('No tags yet', style: TextStyle(color: scheme.onSurfaceVariant)),
-                  )
-                : HScrollShadows(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                    child: Row(
-                      children: [
-                        for (final t in tags)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: TagLabel(
-                              t.name,
-                              kind: kind,
-                              selected: selected.contains(t.id),
-                              onTap: () {
-                                setState(() => selected.contains(t.id) ? selected.remove(t.id) : selected.add(t.id));
-                                _load();
-                              },
-                            ),
-                          ),
-                      ],
+            if (selected.isNotEmpty)
+              Text('  ${selected.length}', style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            IconButton(
+              tooltip: 'Clear the $label filter',
+              visualDensity: VisualDensity.compact,
+              icon: const SvgIcon('close', size: 18),
+              onPressed: selected.isEmpty
+                  ? null
+                  : () {
+                      setState(selected.clear);
+                      _load();
+                    },
+            ),
+          ],
+        ),
+        if (tags == null)
+          const Padding(
+            padding: EdgeInsets.all(10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
+          )
+        else if (tags.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Text('No tags yet', style: TextStyle(color: scheme.onSurfaceVariant)),
+          )
+        else
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: ScrollShadows(
+              axis: Axis.vertical,
+              shadowWidth: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final t in tags)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => toggle(t),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TagLabel(t.name, kind: kind, selected: selected.contains(t.id), onTap: () => toggle(t)),
+                        ),
+                      ),
                     ),
-                  ),
+                ],
+              ),
+            ),
           ),
-          IconButton(
-            tooltip: 'Clear the $label filter',
-            icon: const SvgIcon('close', size: 18),
-            onPressed: selected.isEmpty
-                ? null
-                : () {
-                    setState(selected.clear);
-                    _load();
-                  },
-          ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -258,7 +298,7 @@ class _DocBrowserPageState extends State<DocBrowserPage> {
             },
             itemBuilder: (_) => [
               for (final e in _sorts.entries)
-                if (e.key != 'project' || (_type?.tagKinds.contains('project') ?? true))
+                if (_sortAvailable(e.key))
                   CheckedPopupMenuItem(value: e.key, checked: _sort == e.key, child: Text(e.value)),
               const PopupMenuDivider(),
               PopupMenuItem(value: 'order', child: Text(_order == 'desc' ? 'Descending' : 'Ascending')),

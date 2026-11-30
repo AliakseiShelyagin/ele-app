@@ -1,19 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Horizontal scroll view with an inner shadow on each side where content is hidden, so a
-/// wide table (or a long tag row) visibly continues on a phone. No shadow when it all fits.
-class HScrollShadows extends StatefulWidget {
-  const HScrollShadows({super.key, required this.child, this.padding, this.shadowWidth = 16});
+/// Scroll view with an inner shadow on each side where content is hidden, so a wide table on a
+/// phone (horizontal) or a long list (vertical) visibly continues. No shadow when it all fits.
+class ScrollShadows extends StatefulWidget {
+  const ScrollShadows({
+    super.key,
+    required this.child,
+    this.axis = Axis.horizontal,
+    this.padding,
+    this.shadowWidth = 16,
+  });
 
   final Widget child;
+  final Axis axis;
   final EdgeInsetsGeometry? padding;
   final double shadowWidth;
 
   @override
-  State<HScrollShadows> createState() => _HScrollShadowsState();
+  State<ScrollShadows> createState() => _ScrollShadowsState();
 }
 
-class _HScrollShadowsState extends State<HScrollShadows> {
+class _ScrollShadowsState extends State<ScrollShadows> {
   final _ctrl = ScrollController();
   bool _start = false;
   bool _end = false;
@@ -25,7 +32,7 @@ class _HScrollShadowsState extends State<HScrollShadows> {
   }
 
   @override
-  void didUpdateWidget(covariant HScrollShadows old) {
+  void didUpdateWidget(covariant ScrollShadows old) {
     super.didUpdateWidget(old);
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
   }
@@ -64,18 +71,23 @@ class _HScrollShadowsState extends State<HScrollShadows> {
   Widget _shadow(bool start) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final c = Theme.of(context).shadowColor.withValues(alpha: dark ? 0.55 : 0.2);
+    final h = widget.axis == Axis.horizontal;
+    final (from, to) = h
+        ? (start ? (Alignment.centerLeft, Alignment.centerRight) : (Alignment.centerRight, Alignment.centerLeft))
+        : (start ? (Alignment.topCenter, Alignment.bottomCenter) : (Alignment.bottomCenter, Alignment.topCenter));
     return Positioned(
-      top: 0,
-      bottom: 0,
-      left: start ? 0 : null,
-      right: start ? null : 0,
-      width: widget.shadowWidth,
+      top: h || start ? 0 : null,
+      bottom: h || !start ? 0 : null,
+      left: !h || start ? 0 : null,
+      right: !h || !start ? 0 : null,
+      width: h ? widget.shadowWidth : null,
+      height: h ? null : widget.shadowWidth,
       child: IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              begin: start ? Alignment.centerLeft : Alignment.centerRight,
-              end: start ? Alignment.centerRight : Alignment.centerLeft,
+              begin: from,
+              end: to,
               colors: [c, c.withValues(alpha: 0)],
             ),
           ),
@@ -94,7 +106,7 @@ class _HScrollShadowsState extends State<HScrollShadows> {
           children: [
             SingleChildScrollView(
               controller: _ctrl,
-              scrollDirection: Axis.horizontal,
+              scrollDirection: widget.axis,
               padding: widget.padding,
               child: widget.child,
             ),

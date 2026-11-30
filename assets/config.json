@@ -87,7 +87,8 @@
   },
   "browser": {
     "tile_max_width": 260,
-    "page_size": 50
+    "page_size": 50,
+    "filter_list_height": 168
   },
   "jobs_refresh_s": 3,
   "parametric": {

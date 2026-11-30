@@ -322,7 +322,7 @@ class _DocViewPageState extends State<DocViewPage> {
     final highlight = scheme.primaryContainer;
     return ShadowCard(
       clipBehavior: Clip.antiAlias,
-      child: HScrollShadows(
+      child: ScrollShadows(
         child: DataTable(
           headingRowHeight: 40,
           dataRowMinHeight: 36,
