@@ -1,7 +1,7 @@
 {
   "app_title": "ELE toolkit",
   "_app_info": "app_info: text at the bottom of Settings, {version} = app_version (written by build.sh --release from --version)",
-  "app_version": "1.0.3",
+  "app_version": "1.0.4",
   "app_info": "AGH SpaceSystems \u00b7 ELE app\nv{version}",
   "_comment": "default_server_url / default_client_key are public placeholders, used only when the build has no app/.env (ELE_SERVER_URL, ELE_CLIENT_KEY)",
   "default_server_url": "https://femboi.tail414daa.ts.net",
