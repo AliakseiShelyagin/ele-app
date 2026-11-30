@@ -10,9 +10,13 @@ import 'tools/registry.dart';
 import 'widgets/common.dart';
 import 'widgets/shadow_card.dart';
 
-/// Wide layout (PC, desktop app or a landscape window): the info bar is a vertical side bar on the left.
-/// Narrow layout (phones): it is a bottom bar.
-bool sideBar(BuildContext context) => isDesktopApp || isWide(context);
+/// Wide layout (PC, desktop app or a wide browser window) in landscape: the info bar is a vertical
+/// side bar on the left. Narrow or portrait windows (phones, a desktop window made taller than wide):
+/// it is a bottom bar. Follows the window size live.
+bool sideBar(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return (isDesktopApp || isWide(context)) && size.width > size.height;
+}
 
 /// Main page: only tool cards, plus the info bar. On phones the bar uses the Scaffold's
 /// bottom slot, so notifications (floating snack bars) appear above it instead of on it.

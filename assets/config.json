@@ -1,5 +1,8 @@
 {
   "app_title": "ELE toolkit",
+  "_app_info": "app_info: text at the bottom of Settings, {version} = app_version (written by build.sh --release from --version)",
+  "app_version": "1.0.3",
+  "app_info": "AGH SpaceSystems \u00b7 ELE app\nv{version}",
   "_comment": "default_server_url / default_client_key are public placeholders, used only when the build has no app/.env (ELE_SERVER_URL, ELE_CLIENT_KEY)",
   "default_server_url": "https://femboi.tail414daa.ts.net",
   "default_client_key": "example12345",
@@ -27,6 +30,12 @@
     "dark_surface": "#282828",
     "dark_surface_high": "#323232",
     "dark_outline": "#3A3A3A",
+    "_concave": "concavity: darker uncoloured fill + outline for blocks that must stand out on a card (widgets/concave.dart)",
+    "light_concave": "#ECEEE9",
+    "light_concave_outline": "#D3D7CE",
+    "dark_concave": "#1B1B1B",
+    "dark_concave_outline": "#454545",
+    "reveal_ms": 220,
     "tag_palette": [
       "#E53935",
       "#D81B60",
@@ -88,7 +97,8 @@
   "browser": {
     "tile_max_width": 260,
     "page_size": 50,
-    "filter_list_height": 168
+    "filter_list_height": 168,
+    "filter_card_min_width": 220
   },
   "jobs_refresh_s": 3,
   "parametric": {

@@ -6,6 +6,7 @@
 #       - platforms: comma separated (apk,windows,linux,web,macos,ios); default: apk + this host's desktop
 #         (on Windows also linux when WSL has Flutter in ~/flutter)
 #       - version: sets pubspec.yaml to X.Y.Z; without it the minor version goes up by one (0.1.3 -> 0.2.0).
+#         The same X.Y.Z is written to "app_version" in assets/config.json (shown in Settings, see app_info).
 #         The build number (+N) always goes up by one.
 #       - app/ must be committed (except pubspec.yaml), so the tag matches the build; --allow-dirty skips that.
 #       - builds every platform into the release folder (../release, not in git), then commits the version
@@ -30,6 +31,8 @@ HOST="$(uname -s)"
 PUBLISHED=()
 
 app_version() { sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml | head -1; }
+config_version() { sed -nE 's/.*"app_version":[[:space:]]*"([^"]*)".*/\1/p' assets/config.json | head -1; }
+set_config_version() { sed -i -E "s/(\"app_version\":[[:space:]]*\")[^\"]*\"/\1$1\"/" assets/config.json; }
 name() { echo "ele-app-v$(app_version)"; }
 
 archive() {  # archive <zip|gztar> <folder> <output without extension> <name of the folder inside>
@@ -108,14 +111,17 @@ release() {  # release <platforms> <version or empty> <allow dirty 0/1> [extra f
   fi
   local full="$ver+$(( ${build:-0} + 1 ))"
   local old_line; old_line="$(grep -E '^version:' pubspec.yaml | head -1)"
+  local old_cfg; old_cfg="$(config_version)"
+  grep -q '"app_version"' assets/config.json || { echo "error: assets/config.json has no \"app_version\"" >&2; exit 1; }
   sed -i -E "s/^version:.*/version: $full/" pubspec.yaml
-  trap 'echo "release failed - pubspec.yaml version restored, nothing committed" >&2; sed -i -E "s/^version:.*/$old_line/" pubspec.yaml' ERR
+  set_config_version "$ver"
+  trap 'echo "release failed - pubspec.yaml / config.json version restored, nothing committed" >&2; sed -i -E "s/^version:.*/$old_line/" pubspec.yaml; set_config_version "$old_cfg"' ERR
   echo "release v$ver ($cur -> $full): $platforms"
   local p
   for p in ${platforms//,/ }; do build "$p" "$@"; done
   trap - ERR
   # 1) the version bump in the app repo, 2) the new app pointer in the main repo + tag
-  git commit -q -m "v$ver" -- pubspec.yaml
+  git commit -q -m "v$ver" -- pubspec.yaml assets/config.json
   git -C "$root" commit -q -m "v$ver" -m "ele-app $full: ${PUBLISHED[*]}" -- app
   git -C "$root" tag -a "v$ver" -m "ele-app $full"
   echo "committed + tagged v$ver in $root (files in $RELEASE_DIR: ${PUBLISHED[*]})"

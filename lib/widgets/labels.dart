@@ -4,6 +4,7 @@ import '../core/config.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import 'common.dart';
+import 'concave.dart';
 
 /// Stable colour for a name from a config palette: the same name always gets the same colour.
 Color _paletteColor(String key, String name) {
@@ -168,7 +169,7 @@ class InfoLine extends StatelessWidget {
   }
 }
 
-/// Version selector as a neutral, outlined block (deliberately not tag-coloured).
+/// Version selector as a neutral concave block (deliberately not tag-coloured).
 /// Shown only when a document has more than one version.
 class VersionBlock extends StatelessWidget {
   const VersionBlock({super.key, required this.value, required this.versions, required this.onChanged});
@@ -179,18 +180,9 @@ class VersionBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final cfg = AppConfig.instance;
     return Container(
       padding: const EdgeInsets.only(left: 10, right: 4),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(cfg.get<double>('theme.radius', 12) * 0.66),
-        border: Border.all(
-          color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
-          width: cfg.get<double>('theme.line_width', 1),
-        ),
-      ),
+      decoration: concaveDecoration(context),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<int>(
           value: value,

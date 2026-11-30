@@ -24,6 +24,9 @@ class AppConfig {
     return instance;
   }
 
+  /// The app_version written by `build.sh --release --version X.Y.Z`.
+  String get appVersion => get('app_version', '');
+
   T get<T>(String dotted, T fallback) {
     dynamic node = _data;
     for (final part in dotted.split('.')) {
@@ -48,4 +51,10 @@ class AppConfig {
     final raw = get<List<dynamic>>('home_layout', const []);
     return raw.map((row) => (row as List<dynamic>).map((e) => e.toString()).toList()).toList();
   }
+}
+
+/// app_info with {version} filled in (app_version): the text at the bottom of Settings.
+String appInfo() {
+  final c = AppConfig.instance;
+  return c.get('app_info', 'ELE app\nv{version}').replaceAll('{version}', c.appVersion).trim();
 }

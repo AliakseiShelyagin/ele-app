@@ -5,6 +5,8 @@ import '../../core/app_state.dart';
 import '../../core/config.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
+import '../../widgets/concave.dart';
+import '../../widgets/labels.dart';
 import '../../widgets/tag_input.dart';
 import '../documents/doc_browser_page.dart';
 import '../documents/doc_view_page.dart';
@@ -33,7 +35,7 @@ class ComponentHeader extends StatelessWidget {
         Container(
           width: size,
           height: size,
-          decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(10)),
+          decoration: concaveDecoration(context, radius: 10),
           clipBehavior: Clip.antiAlias,
           child: Center(child: SvgIcon('comp_${card.icon}', size: size * 0.6, color: scheme.primary)),
         ),
@@ -83,7 +85,8 @@ class ComponentHeader extends StatelessWidget {
   }
 }
 
-/// Full component window: header, related projects / PCBs / purchases, all specs.
+/// Full component window: header, projects / PCBs (from the documents, then the ones assigned by
+/// hand), purchases, all specs.
 class ComponentDetails extends StatelessWidget {
   const ComponentDetails(this.c, {super.key, this.badge, this.controller, this.header, this.onAdd});
 
@@ -171,12 +174,16 @@ class ComponentDetails extends StatelessWidget {
               ),
             ),
           if (!preview) ...[
-            section(tagKindLabels['project']!, c.projects.isEmpty ? none : TagChips(c.projects, kind: 'project')),
-            section(
-              'PCBs',
-              pcbLabels.isEmpty
-                  ? none
-                  : TagChips(pcbLabels, kind: 'pcb', linkIcon: true, onTap: (i) => _openPcb(context, c.pcbs[i])),
+            _TagSections(
+              c,
+              section: section,
+              automatic: {
+                'project': [for (final p in c.projects) TagLabel(p, kind: 'project')],
+                'pcb': [
+                  for (var i = 0; i < pcbLabels.length; i++)
+                    TagLabel(pcbLabels[i], kind: 'pcb', link: true, onTap: () => _openPcb(context, c.pcbs[i])),
+                ],
+              },
             ),
             section(
               'Purchases',
@@ -189,9 +196,11 @@ class ComponentDetails extends StatelessWidget {
                       onTap: (i) => _openDoc(context, 'purchase', c.purchases[i].documentId),
                     ),
             ),
-            section('Assigned tags', _AssignedTags(c)),
           ],
-          section('Specifications', _ParamTable(c)),
+          section(
+            'Specifications',
+            Concave(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), child: _ParamTable(c)),
+          ),
           if (c.aliases.isNotEmpty)
             section(
               'Known names',
@@ -213,6 +222,7 @@ class ComponentDetails extends StatelessWidget {
                 ),
                 if (!preview)
                   TextButton.icon(
+                    style: concaveButtonStyle(context),
                     onPressed: () async {
                       try {
                         await context.read<AppState>().api.reindex(c.card.id);
@@ -296,21 +306,27 @@ class AddToIndexButton extends StatelessWidget {
   );
 }
 
-/// Tags assigned to a component by hand (component index / component window), per kind.
-class _AssignedTags extends StatefulWidget {
-  const _AssignedTags(this.c);
+/// One section per tag kind (components.tag_kinds): `automatic tags | manual tags (+)`. The
+/// automatic ones come from the documents the component is in; the manual ones are assigned by
+/// hand and have a cross, (+) adds one.
+class _TagSections extends StatefulWidget {
+  const _TagSections(this.c, {required this.section, required this.automatic});
 
   final ComponentFull c;
+  final Widget Function(String title, Widget child) section;
+  final Map<String, List<Widget>> automatic;
 
   @override
-  State<_AssignedTags> createState() => _AssignedTagsState();
+  State<_TagSections> createState() => _TagSectionsState();
 }
 
-class _AssignedTagsState extends State<_AssignedTags> {
+class _TagSectionsState extends State<_TagSections> {
+  static const _titles = {'project': 'Project', 'pcb': 'PCBs'};
+
   late Map<String, List<String>> _tags = widget.c.assignedTags;
 
   @override
-  void didUpdateWidget(covariant _AssignedTags old) {
+  void didUpdateWidget(covariant _TagSections old) {
     super.didUpdateWidget(old);
     if (old.c != widget.c) _tags = widget.c.assignedTags;
   }
@@ -328,15 +344,62 @@ class _AssignedTagsState extends State<_AssignedTags> {
     }
   }
 
+  Future<void> _add(String kind, List<String> manual) async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (_) => TagPickerDialog(kind: kind, exclude: manual),
+    );
+    if (picked != null && !manual.contains(picked)) await _set(kind, [...manual, picked]);
+  }
+
+  Widget _row(String kind) {
+    final scheme = Theme.of(context).colorScheme;
+    final auto = widget.automatic[kind] ?? const <Widget>[];
+    final manual = _tags[kind] ?? const <String>[];
+    final label = tagKindLabels[kind] ?? kind;
+    return Wrap(
+      spacing: 5,
+      runSpacing: 5,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ...auto,
+        if (auto.isNotEmpty && manual.isNotEmpty)
+          Container(
+            width: 1.5,
+            height: 20,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+          ),
+        for (final n in manual)
+          TagLabel(n, kind: kind, onDelete: () => _set(kind, manual.where((x) => x != n).toList())),
+        if (auto.isEmpty && manual.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Text('none', style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+        IconButton(
+          tooltip: 'Add a $label tag by hand',
+          style: concaveButtonStyle(context).copyWith(
+            shape: const WidgetStatePropertyAll(CircleBorder()),
+            minimumSize: const WidgetStatePropertyAll(Size(28, 28)),
+            maximumSize: const WidgetStatePropertyAll(Size(28, 28)),
+            padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: SvgIcon('add', size: 16, color: scheme.primary),
+          onPressed: () => _add(kind, manual),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final kinds = AppConfig.instance.get<List<dynamic>>('components.tag_kinds', const ['project', 'pcb']);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final k in kinds.map((e) => e.toString())) ...[
-          TagInput(kind: k, values: _tags[k] ?? const [], onChanged: (v) => _set(k, v)),
-          const SizedBox(height: 8),
-        ],
+        for (final k in kinds.map((e) => e.toString())) widget.section(_titles[k] ?? tagKindLabels[k] ?? k, _row(k)),
       ],
     );
   }

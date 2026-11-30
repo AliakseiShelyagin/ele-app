@@ -51,6 +51,9 @@ class DocTypeInfo {
     required this.hasCreator,
     required this.metaFields,
     required this.columns,
+    this.valueFilters = const [],
+    this.defaultSort = 'date',
+    this.serverSortsDates = false,
   });
 
   factory DocTypeInfo.fromJson(Map<String, dynamic> j) => DocTypeInfo(
@@ -64,6 +67,11 @@ class DocTypeInfo {
     hasCreator: j['has_creator'] == true,
     metaFields: (j['meta_fields'] as List).map((m) => MetaField(_s((m as Map)['key']), _s(m['label']))).toList(),
     columns: (j['columns'] as List).map(_s).toList(),
+    valueFilters: ((j['value_filters'] as List?) ?? const [])
+        .map((m) => MetaField(_s((m as Map)['key']), _s(m['label'])))
+        .toList(),
+    defaultSort: j['default_sort'] == null ? 'date' : _s(j['default_sort']),
+    serverSortsDates: j.containsKey('default_sort'),
   );
 
   final String typeId;
@@ -76,6 +84,12 @@ class DocTypeInfo {
   final bool hasCreator;
   final List<MetaField> metaFields;
   final List<String> columns;
+  final List<MetaField> valueFilters; // browse filters by a plain value (creator, supplier), besides the tags
+  final String defaultSort;
+
+  /// The server is new enough (v1.0.4) to sort by the document date and to send normalised dates;
+  /// an older one silently sorts by the upload date instead.
+  final bool serverSortsDates;
 }
 
 class DocSummary {
@@ -91,6 +105,7 @@ class DocSummary {
     required this.meta,
     required this.tags,
     required this.versions,
+    this.dates = const {},
   });
 
   factory DocSummary.fromJson(Map<String, dynamic> j) => DocSummary(
@@ -105,6 +120,7 @@ class DocSummary {
     meta: ((j['meta'] as Map?) ?? {}).map((k, v) => MapEntry(k.toString(), _s(v))),
     tags: ((j['tags'] as List?) ?? []).map((t) => Tag.fromJson(t as Map<String, dynamic>)).toList(),
     versions: ((j['versions'] as List?) ?? []).map((v) => DocVersion.fromJson(v as Map<String, dynamic>)).toList(),
+    dates: ((j['dates'] as Map?) ?? {}).map((k, v) => MapEntry(k.toString(), _s(v))),
   );
 
   final int id;
@@ -118,8 +134,13 @@ class DocSummary {
   final Map<String, String> meta;
   final List<Tag> tags;
   final List<DocVersion> versions;
+  final Map<String, String> dates; // *_date meta fields as the server reads them, YYYY-MM-DD
 
   List<Tag> tagsOf(String kind) => tags.where((t) => t.kind == kind).toList();
+
+  /// A date meta field for display: the server's YYYY-MM-DD when it could read it (so dates written
+  /// in different ways line up), otherwise the text as on the document.
+  String date(String key) => dates[key] ?? meta[key] ?? '';
 }
 
 class DocRow {

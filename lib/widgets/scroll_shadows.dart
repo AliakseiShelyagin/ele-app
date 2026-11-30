@@ -9,12 +9,14 @@ class ScrollShadows extends StatefulWidget {
     this.axis = Axis.horizontal,
     this.padding,
     this.shadowWidth = 16,
+    this.scrollbar = false,
   });
 
   final Widget child;
   final Axis axis;
   final EdgeInsetsGeometry? padding;
   final double shadowWidth;
+  final bool scrollbar; // an always visible scrollbar too (leave room for it in [padding])
 
   @override
   State<ScrollShadows> createState() => _ScrollShadowsState();
@@ -96,6 +98,13 @@ class _ScrollShadowsState extends State<ScrollShadows> {
     );
   }
 
+  Widget _scrollView() => SingleChildScrollView(
+    controller: _ctrl,
+    scrollDirection: widget.axis,
+    padding: widget.padding,
+    child: widget.child,
+  );
+
   @override
   Widget build(BuildContext context) {
     return NotificationListener<ScrollMetricsNotification>(
@@ -104,12 +113,10 @@ class _ScrollShadowsState extends State<ScrollShadows> {
         onNotification: _onScroll,
         child: Stack(
           children: [
-            SingleChildScrollView(
-              controller: _ctrl,
-              scrollDirection: widget.axis,
-              padding: widget.padding,
-              child: widget.child,
-            ),
+            if (widget.scrollbar)
+              Scrollbar(controller: _ctrl, thumbVisibility: true, child: _scrollView())
+            else
+              _scrollView(),
             if (_start) _shadow(true),
             if (_end) _shadow(false),
           ],

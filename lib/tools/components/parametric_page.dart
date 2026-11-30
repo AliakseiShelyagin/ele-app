@@ -7,6 +7,7 @@ import '../../core/app_state.dart';
 import '../../core/config.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
+import '../../widgets/filter_card.dart';
 import 'component_list_page.dart';
 import 'component_page.dart';
 import '../../widgets/shadow_card.dart';
@@ -175,33 +176,6 @@ class _ParametricSearchPageState extends State<ParametricSearchPage> {
     _changed(now: true);
   }
 
-  /// Coloured card header: title, optional input, and a clear button (enabled when something is set).
-  Widget _header(String title, {Widget? trailing, bool strong = false, VoidCallback? onClear}) {
-    final scheme = Theme.of(context).colorScheme;
-    final fg = strong ? scheme.onPrimary : scheme.onPrimaryContainer;
-    return Container(
-      color: strong ? scheme.primary : scheme.primaryContainer,
-      padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-      child: Row(
-        children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w600, color: strong ? scheme.onPrimary : scheme.onPrimaryContainer),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 10), Expanded(child: trailing)] else const Spacer(),
-          const SizedBox(width: 2),
-          IconButton(
-            tooltip: 'Clear',
-            visualDensity: VisualDensity.compact,
-            onPressed: onClear,
-            icon: SvgIcon('close', size: 18, color: onClear == null ? fg.withValues(alpha: 0.35) : fg),
-          ),
-        ],
-      ),
-    );
-  }
-
   bool _typeMatches(TypeCount t) {
     final q = _typeQuery.text.trim().toLowerCase();
     return q.isEmpty || t.label.toLowerCase().contains(q) || t.type.replaceAll('_', ' ').contains(q);
@@ -225,22 +199,14 @@ class _ParametricSearchPageState extends State<ParametricSearchPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _header(
-            'Type',
+          FilterCardHeader(
+            title: 'Type',
             strong: true,
-            trailing: SizedBox(
-              height: 34,
-              child: TextField(
-                controller: _typeQuery,
-                style: const TextStyle(fontSize: 13),
-                decoration: const InputDecoration(
-                  hintText: 'type name, Enter selects',
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                ),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _submitType(r),
-              ),
+            trailing: HeaderField(
+              controller: _typeQuery,
+              hint: 'type name, Enter selects',
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _submitType(r),
             ),
             onClear: _type.isEmpty && _typeQuery.text.isEmpty
                 ? null
@@ -294,24 +260,11 @@ class _ParametricSearchPageState extends State<ParametricSearchPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _header(
-            p.label,
+          FilterCardHeader(
+            title: p.label,
+            count: sel.length,
             onClear: _isActive(p.key) ? () => _clearParam(p.key) : null,
-            trailing: SizedBox(
-              height: 34,
-              child: TextField(
-                controller: ctrl,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'value',
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  errorText: p.textOk ? null : '',
-                  errorStyle: const TextStyle(height: 0, fontSize: 0),
-                ),
-                onChanged: (_) => _changed(),
-              ),
-            ),
+            trailing: HeaderField(controller: ctrl, hint: 'value', error: !p.textOk, onChanged: (_) => _changed()),
           ),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: AppConfig.instance.get<double>('parametric.list_max_height', 220)),

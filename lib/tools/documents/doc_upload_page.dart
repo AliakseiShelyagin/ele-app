@@ -8,18 +8,20 @@ import '../../widgets/file_select.dart';
 import '../../widgets/tag_input.dart';
 
 /// Upload window: file box, tags, version / creator, description, upload with progress.
+/// [initialFile]: a file dropped onto the list page, already selected.
 class DocUploadPage extends StatefulWidget {
-  const DocUploadPage({super.key, required this.type, required this.title});
+  const DocUploadPage({super.key, required this.type, required this.title, this.initialFile});
 
   final DocTypeInfo type;
   final String title;
+  final PickedFile? initialFile;
 
   @override
   State<DocUploadPage> createState() => _DocUploadPageState();
 }
 
 class _DocUploadPageState extends State<DocUploadPage> {
-  PickedFile? _file;
+  late PickedFile? _file = widget.initialFile;
   final Map<String, List<String>> _tags = {};
   final _version = TextEditingController();
   final _description = TextEditingController();

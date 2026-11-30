@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_state.dart';
+import '../core/config.dart';
 import '../widgets/common.dart';
 import 'superuser_pages.dart';
 import '../widgets/shadow_card.dart';
@@ -165,6 +166,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ]),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
+                child: Text(
+                  appInfo(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+                ),
+              ),
             ],
           ),
         ),

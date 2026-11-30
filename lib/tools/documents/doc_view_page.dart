@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
+import '../../widgets/concave.dart';
 import '../../widgets/labels.dart';
 import '../../widgets/scroll_shadows.dart';
 import '../../widgets/tag_input.dart';
@@ -185,10 +186,24 @@ class _DocViewPageState extends State<DocViewPage> {
         context,
         _doc?.summary.name ?? 'Document',
         actions: [
+          // download (primary colour), edit (neutral) and delete (red) are told apart at a glance
           if (_doc != null) ...[
             DownloadButton(type: widget.type.typeId, id: _docId, filename: _doc!.summary.originalFilename),
-            IconButton(tooltip: 'Edit info', icon: const SvgIcon('edit'), onPressed: _editInfo),
-            IconButton(tooltip: 'Delete', icon: const SvgIcon('delete'), onPressed: _delete),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Edit info',
+              style: concaveButtonStyle(context),
+              icon: const SvgIcon('edit'),
+              onPressed: _editInfo,
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Delete',
+              style: concaveButtonStyle(context, tint: Theme.of(context).colorScheme.error),
+              icon: SvgIcon('delete', color: Theme.of(context).colorScheme.error),
+              onPressed: _delete,
+            ),
+            const SizedBox(width: 12),
           ],
         ],
       ),
@@ -211,7 +226,7 @@ class _DocViewPageState extends State<DocViewPage> {
     final tags = _tagMap(s);
     // dates get their own, prominent line; people get coloured name chips on their own lines
     final dates = <(String, String)>[
-      for (final f in orderedMeta(widget.type, _dateKeys)) (f.label, s.meta[f.key] ?? ''),
+      for (final f in orderedMeta(widget.type, _dateKeys)) (f.label, s.date(f.key)),
       ('Uploaded', formatDate(s.uploadedAt)),
     ];
     final people = <(String, String)>[
@@ -259,23 +274,28 @@ class _DocViewPageState extends State<DocViewPage> {
               ),
             if (s.description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.description)),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 18,
-              runSpacing: 6,
-              children: [
-                for (final (k, v) in info)
-                  Text.rich(
-                    TextSpan(
-                      children: [
+            Concave(
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 18,
+                  runSpacing: 6,
+                  children: [
+                    for (final (k, v) in info)
+                      Text.rich(
                         TextSpan(
-                          text: '$k: ',
-                          style: TextStyle(color: muted),
+                          children: [
+                            TextSpan(
+                              text: '$k: ',
+                              style: TextStyle(color: muted),
+                            ),
+                            TextSpan(text: v),
+                          ],
                         ),
-                        TextSpan(text: v),
-                      ],
-                    ),
-                  ),
-              ],
+                      ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             for (final kind in tags.keys) ...[

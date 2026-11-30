@@ -7,6 +7,7 @@ import '../../core/app_state.dart';
 import '../../core/config.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
+import '../../widgets/concave.dart';
 import 'component_page.dart';
 import 'component_view.dart';
 import 'parametric_page.dart';
@@ -172,7 +173,7 @@ class _ComponentIndexPageState extends State<ComponentIndexPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filledTonal(
+              ConcaveIconButton(
                 tooltip: 'Parametric search',
                 icon: const SvgIcon('param_tree', size: 22),
                 onPressed: () =>
@@ -226,8 +227,13 @@ class _ComponentIndexPageState extends State<ComponentIndexPage> {
         context,
         'Component index',
         actions: [
-          IconButton(tooltip: 'Add component', icon: const SvgIcon('add'), onPressed: _addComponent),
-          const SizedBox(width: 4),
+          ConcaveIconButton(
+            tooltip: 'Add component',
+            color: Theme.of(context).colorScheme.primary,
+            icon: SvgIcon('add', color: Theme.of(context).colorScheme.primary),
+            onPressed: _addComponent,
+          ),
+          const SizedBox(width: 12),
         ],
       ),
       body: wide

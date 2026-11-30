@@ -4,6 +4,17 @@ import 'config.dart';
 
 Color hexColor(String hex) => Color(int.parse('FF${hex.replaceFirst('#', '')}', radix: 16));
 
+/// Colours of the "concavity" style (widgets/concave.dart): a darker, uncoloured fill and an outline.
+({Color fill, Color outline}) concavePalette(Brightness brightness) {
+  final cfg = AppConfig.instance;
+  final dark = brightness == Brightness.dark;
+  final mode = dark ? 'dark' : 'light';
+  return (
+    fill: hexColor(cfg.get('theme.${mode}_concave', dark ? '#1B1B1B' : '#ECEEE9')),
+    outline: hexColor(cfg.get('theme.${mode}_concave_outline', dark ? '#454545' : '#D3D7CE')),
+  );
+}
+
 /// Material 3 theme: saturated yellow-green palette, rounded corners, thin lines and
 /// clearly visible shadows that separate cards from the page (2019 Google style). Dark mode is neutral grey (no tint).
 /// All values come from assets/config.json -> theme.
@@ -23,6 +34,7 @@ class AppTheme {
       cfg.get(dark ? 'theme.primary_dark' : 'theme.primary_light', dark ? '#9BD45A' : '#56A81F'),
     );
     const shadow = Colors.black; // full strength: Material elevation shadows are faint already
+    final concave = concavePalette(brightness);
 
     var scheme = ColorScheme.fromSeed(
       seedColor: hexColor(cfg.get('theme.seed_color', '#6DB52A')),
@@ -73,17 +85,27 @@ class AppTheme {
         foregroundColor: scheme.onSurface,
       ),
       listTileTheme: ListTileThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius))),
+      // text fields in the concavity style: darker than the card they are on, outlined
       inputDecorationTheme: InputDecorationTheme(
         isDense: true,
         filled: true,
-        fillColor: surface,
+        fillColor: concave.fill,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(width: line),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radius),
-          borderSide: BorderSide(color: outline, width: line),
+          borderSide: BorderSide(color: concave.outline, width: line),
+        ),
+      ),
+      // segmented choices (e.g. System / Light / Dark): unselected segments are concave
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? scheme.primaryContainer : concave.fill,
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: concave.outline, width: line)),
         ),
       ),
       chipTheme: ChipThemeData(

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_state.dart';
 import '../../widgets/common.dart';
+import '../../widgets/concave.dart';
 
 /// Downloads the original uploaded file (BOM / purchase PDF) and saves it:
 /// a save dialog on desktop/mobile, a regular browser download on web.
@@ -31,10 +32,15 @@ class DownloadButton extends StatelessWidget {
   final int id;
   final String filename;
 
+  /// A concave button with a primary coloured arrow: told apart from the neutral edit button.
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Download original ($filename)',
-    icon: const SvgIcon('download'),
-    onPressed: () => downloadOriginal(context, type, id, filename),
-  );
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return IconButton(
+      tooltip: 'Download original ($filename)',
+      style: concaveButtonStyle(context, tint: primary),
+      icon: SvgIcon('download', color: primary),
+      onPressed: () => downloadOriginal(context, type, id, filename),
+    );
+  }
 }

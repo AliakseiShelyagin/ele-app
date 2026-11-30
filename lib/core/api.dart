@@ -217,9 +217,14 @@ class Api {
     String q = '',
     List<int> project = const [],
     List<int> pcb = const [],
+    Map<String, List<String>> values = const {},
     String sort = 'date',
     String order = 'desc',
   }) async {
+    final chosen = {
+      for (final e in values.entries)
+        if (e.value.isNotEmpty) e.key: e.value,
+    };
     final res = await call(
       'GET',
       '/api/docs/$type',
@@ -227,11 +232,22 @@ class Api {
         if (q.isNotEmpty) 'q': q,
         if (project.isNotEmpty) 'project': project.join(','),
         if (pcb.isNotEmpty) 'pcb': pcb.join(','),
+        if (chosen.isNotEmpty) 'values': jsonEncode(chosen),
         'sort': sort,
         'order': order,
       },
     );
     return (res as List).map((d) => DocSummary.fromJson(d as Map<String, dynamic>)).toList();
+  }
+
+  /// Options of a type's value filters (creator, supplier...): key -> [(value, count)].
+  Future<Map<String, List<(String, int)>>> filterValues(String type) async {
+    final res = await call('GET', '/api/docs/$type/filter-values') as Map<String, dynamic>;
+    return res.map(
+      (k, v) => MapEntry(k, [
+        for (final o in v as List) ((o as Map)['value'].toString(), (o['count'] as num?)?.toInt() ?? 0),
+      ]),
+    );
   }
 
   Future<DocDetail> document(String type, int id) async =>

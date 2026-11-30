@@ -1,6 +1,8 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config.dart';
+
 /// One-colour SVG icon from assets/icons (colour follows the icon theme).
 class SvgIcon extends StatelessWidget {
   const SvgIcon(this.name, {super.key, this.size, this.color});
@@ -34,7 +36,10 @@ PreferredSizeWidget appBar(BuildContext context, String title, {List<Widget>? ac
   );
 }
 
+/// Yes / no dialog; a "Delete" action is red.
 Future<bool> confirm(BuildContext context, String title, String message, {String action = 'Delete'}) async {
+  final scheme = Theme.of(context).colorScheme;
+  final destructive = action == 'Delete';
   final r = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -42,11 +47,39 @@ Future<bool> confirm(BuildContext context, String title, String message, {String
       content: Text(message),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+        FilledButton(
+          style: destructive
+              ? FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError)
+              : null,
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(action),
+        ),
       ],
     ),
   );
   return r == true;
+}
+
+/// Shows / hides [child] by sliding it open (height + fade), e.g. a filter panel or a search field.
+class Reveal extends StatelessWidget {
+  const Reveal({super.key, required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: Duration(milliseconds: AppConfig.instance.get<int>('theme.reveal_ms', 220)),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeInCubic,
+    transitionBuilder: (c, a) => SizeTransition(
+      sizeFactor: a,
+      alignment: Alignment.topCenter,
+      child: FadeTransition(opacity: a, child: c),
+    ),
+    layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+    child: visible ? KeyedSubtree(key: const ValueKey(true), child: child) : const SizedBox.shrink(key: ValueKey(false)),
+  );
 }
 
 /// Single text field dialog; Enter confirms. Returns null when cancelled.

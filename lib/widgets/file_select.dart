@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
+import 'concave.dart';
 
 class PickedFile {
   PickedFile(this.name, this.bytes);
@@ -29,12 +30,22 @@ Future<PickedFile?> pickFile({List<String>? extensions, FileType type = FileType
 }
 
 /// Wraps [child] with a drop target on PC; calls [onFile] for the first dropped file.
+/// Only the page on top takes drops. [hint] is shown in the middle while a file is dragged over.
 class FileDropArea extends StatefulWidget {
-  const FileDropArea({super.key, required this.child, required this.onFile, this.extensions});
+  const FileDropArea({
+    super.key,
+    required this.child,
+    required this.onFile,
+    this.extensions,
+    this.hint,
+    this.enabled = true,
+  });
 
   final Widget child;
   final ValueChanged<PickedFile> onFile;
   final List<String>? extensions;
+  final String? hint;
+  final bool enabled;
 
   @override
   State<FileDropArea> createState() => _FileDropAreaState();
@@ -47,12 +58,14 @@ class _FileDropAreaState extends State<FileDropArea> {
   Widget build(BuildContext context) {
     if (!dragAndDropSupported) return widget.child;
     final scheme = Theme.of(context).colorScheme;
+    bool active() => widget.enabled && (ModalRoute.of(context)?.isCurrent ?? true);
     return DropTarget(
-      onDragEntered: (_) => setState(() => _hover = true),
+      enable: widget.enabled,
+      onDragEntered: (_) => setState(() => _hover = active()),
       onDragExited: (_) => setState(() => _hover = false),
       onDragDone: (detail) async {
         setState(() => _hover = false);
-        if (detail.files.isEmpty) return;
+        if (detail.files.isEmpty || !active()) return;
         final f = detail.files.first;
         final ext = f.name.contains('.') ? '.${f.name.split('.').last.toLowerCase()}' : '';
         if (widget.extensions != null && !widget.extensions!.contains(ext)) {
@@ -73,6 +86,31 @@ class _FileDropAreaState extends State<FileDropArea> {
                     border: Border.all(color: scheme.primary, width: 1.5),
                     borderRadius: BorderRadius.circular(12),
                   ),
+                  child: widget.hint == null
+                      ? null
+                      : Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            decoration: ShapeDecoration(color: scheme.primary, shape: const StadiumBorder()),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SvgIcon('upload', size: 20, color: scheme.onPrimary),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    widget.hint!,
+                                    style: TextStyle(
+                                      color: scheme.onPrimary,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -110,10 +148,7 @@ class FileSelectBox extends StatelessWidget {
         child: Container(
           height: 140,
           width: double.infinity,
-          decoration: BoxDecoration(
-            border: Border.all(color: scheme.outline),
-            borderRadius: BorderRadius.circular(12),
-          ),
+          decoration: concaveDecoration(context, radius: 12),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
